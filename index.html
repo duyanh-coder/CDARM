@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CDARM</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <!-- Top AnyDesk-style Header & Address Bar -->
+      <header class="topbar">
+        <div class="brand" title="CDARM — Compact Desktop & Remote Management">
+          <span class="brand-logo" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+              <rect x="2" y="3" width="20" height="14" rx="2.5" stroke="currentColor" stroke-width="2.2" />
+              <path d="M8 21h8M12 17v4" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+              <path d="M9.5 8.5L14.5 10.5L9.5 12.5V8.5Z" fill="currentColor" />
+            </svg>
+          </span>
+          <span class="brand-name">CDARM</span>
+        </div>
+
+        <!-- Tab bar giống AnyDesk: Desk chính, Host Agent ngầm, và các tab Session -->
+        <nav class="mode-tabs" aria-label="Workspace Tabs">
+          <button type="button" class="tab-btn active" data-tab="client" data-testid="tab-client">
+            Remote Desk
+          </button>
+          <button type="button" class="tab-btn" data-tab="host" data-testid="tab-host-agent">
+            Host Agent (Ngầm)
+          </button>
+          <div id="session-tabs-container" class="session-tabs-container"></div>
+        </nav>
+
+        <div class="topbar-right">
+          <span class="status-pill ready" data-testid="connection-status">
+            <span class="status-dot"></span>
+            <span id="connection-status-text">Ready</span>
+          </span>
+          <button
+            type="button"
+            class="icon-btn"
+            id="btn-settings"
+            data-testid="btn-settings"
+            title="Settings"
+            aria-label="Settings"
+          >
+            ⚙ Settings
+          </button>
+        </div>
+      </header>
+
+      <!-- AnyDesk-style Connect Bar -->
+      <section class="connect-bar" aria-label="Remote Connection Bar">
+        <div class="connect-input-group">
+          <label for="input-remote-id" class="sr-only">Remote ID</label>
+          <input
+            id="input-remote-id"
+            data-testid="input-remote-id"
+            type="text"
+            placeholder="Enter Remote Address or IP (e.g. 482 910 357)"
+            autocomplete="off"
+          />
+          <label for="input-remote-pin" class="sr-only">PIN / Password</label>
+          <input
+            id="input-remote-pin"
+            data-testid="input-remote-pin"
+            type="password"
+            placeholder="PIN / Password"
+            autocomplete="off"
+          />
+          <button type="button" id="btn-connect" data-testid="btn-connect" class="btn-primary">
+            Connect
+          </button>
+        </div>
+        <div id="connect-feedback" class="connect-feedback" role="status" aria-live="polite"></div>
+      </section>
+
+      <!-- Main Content Area -->
+      <main id="main-content" class="main-content"></main>
+
+      <!-- Settings Modal -->
+      <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="modal-card">
+          <div class="modal-header">
+            <h2 id="settings-title">CDARM Settings</h2>
+            <button type="button" id="btn-close-settings" class="icon-btn" aria-label="Close">✕</button>
+          </div>
+          <div class="modal-body">
+            <div class="setting-row">
+              <div>
+                <strong>Default Listening Port (LAN / Direct)</strong>
+                <p class="muted">Cổng TCP/UDP dùng cho kết nối trực tiếp nội bộ</p>
+              </div>
+              <input type="number" id="setting-port" value="21115" class="input-sm" />
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Smart OS Keymap (Ctrl ↔ Cmd)</strong>
+                <p class="muted">Tự động ánh xạ phím tắt khi điều khiển chéo Windows & macOS</p>
+              </div>
+              <input type="checkbox" id="setting-keymap" checked />
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong>Video Quality Preset</strong>
+                <p class="muted">Cân bằng độ nét và độ trễ khi làm việc từ xa</p>
+              </div>
+              <select id="setting-quality" class="input-sm">
+                <option value="auto" selected>Auto (Adaptive)</option>
+                <option value="smooth">Smooth (60 FPS)</option>
+                <option value="sharp">Sharp (Low Bandwidth)</option>
+              </select>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" id="btn-save-settings" class="btn-primary">Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,45 @@
+export type OsType = "windows" | "macos";
+export type ViewMode = "client" | "host" | "session";
+export type QualityPreset = "auto" | "smooth" | "sharp";
+
+export interface PeerDevice {
+  id: string;
+  name: string;
+  os: OsType;
+  online: boolean;
+  isLan: boolean;
+  lastSeen: string;
+}
+
+export interface HostState {
+  id: string;
+  pin: string;
+  agentRunning: boolean;
+  unattendedEnabled: boolean;
+  unattendedPasswordSet: boolean;
+  autoStart: boolean;
+  permissions: {
+    mouseKeyboard: boolean;
+    clipboard: boolean;
+    fileTransfer: boolean;
+  };
+}
+
+export interface IncomingRequest {
+  callerId: string;
+  callerName: string;
+  callerOs: OsType;
+  requestedAt: string;
+}
+
+export interface ActiveSession {
+  targetId: string;
+  targetName: string;
+  targetOs: OsType;
+  quality: QualityPreset;
+  displayIndex: number;
+  clipboardSync: boolean;
+  fps: number;
+  latencyMs: number;
+  startedAt: number;
+}

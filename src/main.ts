@@ -1,0 +1,424 @@
+import { ActiveSession, HostState, IncomingRequest, PeerDevice, QualityPreset } from "./types";
+import {
+  fetchHostInfo,
+  requestRefreshPin,
+  updateAgentRunning,
+  updateHostPermissions,
+  updateUnattendedAccess,
+} from "./api/tauriBridge";
+import { renderHostAgentView } from "./views/hostAgentView";
+import { renderSessionView } from "./views/sessionView";
+
+function generatePin(): string {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for (let i = 0; i < 6; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
+const state = {
+  activeTab: (new URLSearchParams(window.location.search).get("mode") === "host"
+    ? "host"
+    : "client") as string,
+  host: {
+    id: "482 910 357",
+    pin: generatePin(),
+    agentRunning: true,
+    unattendedEnabled: false,
+    unattendedPasswordSet: false,
+    autoStart: true,
+    permissions: {
+      mouseKeyboard: true,
+      clipboard: true,
+      fileTransfer: true,
+    },
+  } as HostState,
+  incomingRequest: null as IncomingRequest | null,
+  activeHostCaller: null as IncomingRequest | null,
+  peers: [
+    {
+      id: "719 204 881",
+      name: "MacBook Pro - Design",
+      os: "macos",
+      online: true,
+      isLan: true,
+      lastSeen: "2 mins ago",
+    },
+    {
+      id: "305 662 194",
+      name: "Office Workstation Win11",
+      os: "windows",
+      online: true,
+      isLan: false,
+      lastSeen: "1 hour ago",
+    },
+    {
+      id: "912 440 508",
+      name: "Home Mini PC",
+      os: "windows",
+      online: false,
+      isLan: false,
+      lastSeen: "Yesterday",
+    },
+  ] as PeerDevice[],
+  sessions: [] as ActiveSession[],
+};
+
+const mainContent = document.getElementById("main-content") as HTMLElement;
+const sessionTabsContainer = document.getElementById("session-tabs-container") as HTMLElement;
+const inputRemoteId = document.getElementById("input-remote-id") as HTMLInputElement;
+const inputRemotePin = document.getElementById("input-remote-pin") as HTMLInputElement;
+const btnConnect = document.getElementById("btn-connect") as HTMLButtonElement;
+const connectFeedback = document.getElementById("connect-feedback") as HTMLElement;
+const settingsModal = document.getElementById("settings-modal") as HTMLElement;
+
+function setFeedback(msg: string, isInfo = false): void {
+  connectFeedback.textContent = msg;
+  connectFeedback.className = isInfo ? "connect-feedback info" : "connect-feedback";
+}
+
+function updateTopTabs(): void {
+  document.querySelectorAll<HTMLButtonElement>(".mode-tabs > .tab-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.tab === state.activeTab);
+  });
+
+  sessionTabsContainer.innerHTML = state.sessions
+    .map(
+      (s) => `
+      <button
+        type="button"
+        class="tab-btn ${state.activeTab === `session:${s.targetId}` ? "active" : ""}"
+        data-session-tab="${s.targetId}"
+      >
+        🖥 ${s.targetName}
+      </button>
+    `
+    )
+    .join("");
+
+  sessionTabsContainer.querySelectorAll<HTMLButtonElement>("[data-session-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.activeTab = `session:${btn.dataset.sessionTab}`;
+      render();
+    });
+  });
+}
+
+function renderClientView(): void {
+  mainContent.innerHTML = `
+    <div class="desk-layout">
+      <!-- This Desk Card (giống AnyDesk) -->
+      <aside class="card">
+        <div class="card-title">
+          <span>This Desk</span>
+          <span
+            class="agent-badge ${state.host.agentRunning ? "" : "stopped"}"
+            data-testid="host-agent-status"
+          >
+            ${state.host.agentRunning ? "Running" : "Stopped"}
+          </span>
+        </div>
+        <p class="muted">Your ID (chia sẻ mã này để người khác kết nối)</p>
+        <div class="this-desk-id" data-testid="host-id-value">${state.host.id}</div>
+
+        <div class="pin-box">
+          <div>
+            <span class="muted">One-time PIN</span><br />
+            <span class="pin-value" data-testid="host-pin-value">${state.host.pin}</span>
+          </div>
+          <button type="button" class="btn-secondary" id="btn-refresh-pin" data-testid="btn-refresh-pin">
+            Refresh PIN
+          </button>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" class="btn-secondary" id="btn-copy-id">Copy ID</button>
+          <button type="button" class="btn-secondary" id="btn-open-host-tab">Host Agent</button>
+        </div>
+      </aside>
+
+      <!-- Recent & LAN Devices -->
+      <section class="card">
+        <div class="card-title">
+          <span>Recent Sessions & Discovered Devices</span>
+          <span class="muted">${state.peers.filter((p) => p.online).length} online</span>
+        </div>
+
+        <div class="peer-grid">
+          ${state.peers
+            .map(
+              (peer) => `
+            <article class="peer-card">
+              <div class="peer-header">
+                <span class="peer-name" title="${peer.name}">${peer.name}</span>
+                <span class="os-tag">${peer.os === "macos" ? "macOS" : "Windows"}</span>
+              </div>
+              <div class="peer-id">${peer.id}</div>
+              <div class="muted">
+                ${peer.online ? "● Online" : "○ Offline"} ${peer.isLan ? "· LAN" : ""} · ${peer.lastSeen}
+              </div>
+              <div class="peer-actions">
+                <button
+                  type="button"
+                  class="btn-primary"
+                  style="padding: 5px 10px; font-size: 12px;"
+                  data-connect-peer="${peer.id}"
+                >
+                  Connect
+                </button>
+                <button
+                  type="button"
+                  class="btn-secondary"
+                  style="padding: 5px 8px; font-size: 12px;"
+                  data-fill-peer="${peer.id}"
+                >
+                  Fill ID
+                </button>
+              </div>
+            </article>
+          `
+            )
+            .join("")}
+        </div>
+      </section>
+    </div>
+  `;
+
+  mainContent.querySelector("#btn-refresh-pin")?.addEventListener("click", async () => {
+    state.host = await requestRefreshPin(generatePin, state.host);
+    render();
+  });
+
+  mainContent.querySelector("#btn-copy-id")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(state.host.id.replace(/\s+/g, ""));
+      setFeedback("Đã sao chép Your ID vào Clipboard.", true);
+    } catch {
+      setFeedback(`Your ID: ${state.host.id}`, true);
+    }
+  });
+
+  mainContent.querySelector("#btn-open-host-tab")?.addEventListener("click", () => {
+    state.activeTab = "host";
+    render();
+  });
+
+  mainContent.querySelectorAll<HTMLButtonElement>("[data-fill-peer]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      inputRemoteId.value = btn.dataset.fillPeer ?? "";
+      inputRemoteId.focus();
+    });
+  });
+
+  mainContent.querySelectorAll<HTMLButtonElement>("[data-connect-peer]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      inputRemoteId.value = btn.dataset.connectPeer ?? "";
+      handleConnect();
+    });
+  });
+}
+
+function openSession(targetId: string, targetName: string, targetOs: "windows" | "macos"): void {
+  const existing = state.sessions.find((s) => s.targetId === targetId);
+  if (!existing) {
+    state.sessions.push({
+      targetId,
+      targetName,
+      targetOs,
+      quality: "auto",
+      displayIndex: 1,
+      clipboardSync: true,
+      fps: 60,
+      latencyMs: 18,
+      startedAt: Date.now(),
+    });
+  }
+  state.activeTab = `session:${targetId}`;
+  document.title = `CDARM - Remote Session [${targetId}]`;
+  render();
+}
+
+function handleConnect(): void {
+  const rawId = inputRemoteId.value.trim();
+  const normalizedId = rawId.replace(/\s+/g, "");
+
+  if (!normalizedId || normalizedId.length < 6) {
+    setFeedback("Please enter a valid Remote ID");
+    return;
+  }
+
+  if (normalizedId === "000000000") {
+    btnConnect.disabled = true;
+    btnConnect.textContent = "Connecting...";
+    setFeedback("Connecting to 000000000...", true);
+    setTimeout(() => {
+      btnConnect.disabled = false;
+      btnConnect.textContent = "Connect";
+      setFeedback("Peer not found or offline");
+    }, 600);
+    return;
+  }
+
+  // Loopback hoặc peer có sẵn
+  const matchedPeer = state.peers.find((p) => p.id.replace(/\s+/g, "") === normalizedId);
+  if (matchedPeer && !matchedPeer.online) {
+    setFeedback("Peer not found or offline");
+    return;
+  }
+
+  const isLoopback = normalizedId === "127.0.0.1" || normalizedId === state.host.id.replace(/\s+/g, "");
+  if (isLoopback && inputRemotePin.value && inputRemotePin.value !== state.host.pin) {
+    setFeedback("Invalid PIN / Password");
+    return;
+  }
+
+  setFeedback("");
+  openSession(
+    matchedPeer ? matchedPeer.id : rawId,
+    matchedPeer ? matchedPeer.name : isLoopback ? "Local Loopback" : `Remote PC (${rawId})`,
+    matchedPeer ? matchedPeer.os : "windows"
+  );
+}
+
+function render(): void {
+  updateTopTabs();
+
+  if (state.activeTab === "client") {
+    document.title = "CDARM";
+    renderClientView();
+    return;
+  }
+
+  if (state.activeTab === "host") {
+    document.title = "CDARM - Host Agent";
+    renderHostAgentView(
+      mainContent,
+      state.host,
+      state.incomingRequest,
+      state.activeHostCaller,
+      {
+        onToggleAgent: async () => {
+          state.host = await updateAgentRunning(!state.host.agentRunning, state.host);
+          render();
+        },
+        onRefreshPin: async () => {
+          state.host = await requestRefreshPin(generatePin, state.host);
+          render();
+        },
+        onToggleUnattended: async (enabled) => {
+          state.host = await updateUnattendedAccess(enabled, undefined, state.host);
+          render();
+        },
+        onSaveUnattendedPass: async (password) => {
+          state.host = await updateUnattendedAccess(state.host.unattendedEnabled, password, state.host);
+          render();
+        },
+        onToggleAutoStart: (enabled) => {
+          state.host.autoStart = enabled;
+        },
+        onSimulateIncoming: () => {
+          state.incomingRequest = {
+            callerId: "719 204 881",
+            callerName: "MacBook Pro - Design",
+            callerOs: "macos",
+            requestedAt: new Date().toLocaleTimeString(),
+          };
+          render();
+        },
+        onAcceptIncoming: () => {
+          state.activeHostCaller = state.incomingRequest;
+          state.incomingRequest = null;
+          render();
+        },
+        onRejectIncoming: () => {
+          state.incomingRequest = null;
+          state.activeHostCaller = null;
+          render();
+        },
+        onPermissionChange: async (key, value) => {
+          const nextPerms = { ...state.host.permissions, [key]: value };
+          state.host = await updateHostPermissions(nextPerms, state.host);
+        },
+      }
+    );
+    return;
+  }
+
+  if (state.activeTab.startsWith("session:")) {
+    const targetId = state.activeTab.replace("session:", "");
+    const session = state.sessions.find((s) => s.targetId === targetId);
+    if (!session) {
+      state.activeTab = "client";
+      render();
+      return;
+    }
+
+    renderSessionView(mainContent, session, {
+      onDisconnect: (id) => {
+        state.sessions = state.sessions.filter((s) => s.targetId !== id);
+        state.activeTab = "client";
+        render();
+      },
+      onChangeQuality: (id, quality: QualityPreset) => {
+        const s = state.sessions.find((item) => item.targetId === id);
+        if (s) s.quality = quality;
+      },
+      onSwitchDisplay: (id) => {
+        const s = state.sessions.find((item) => item.targetId === id);
+        if (s) {
+          s.displayIndex = s.displayIndex === 1 ? 2 : 1;
+          render();
+        }
+      },
+      onToggleClipboard: (id) => {
+        const s = state.sessions.find((item) => item.targetId === id);
+        if (s) {
+          s.clipboardSync = !s.clipboardSync;
+          render();
+        }
+      },
+      onSendFile: () => {
+        // Đã xử lý hiển thị trạng thái trong sessionView
+      },
+    });
+  }
+}
+
+// Event listeners chính
+document.querySelectorAll<HTMLButtonElement>(".mode-tabs > .tab-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.activeTab = btn.dataset.tab ?? "client";
+    render();
+  });
+});
+
+btnConnect.addEventListener("click", handleConnect);
+inputRemoteId.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") handleConnect();
+});
+inputRemotePin.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") handleConnect();
+});
+
+document.getElementById("btn-settings")?.addEventListener("click", () => {
+  settingsModal.classList.remove("hidden");
+});
+document.getElementById("btn-close-settings")?.addEventListener("click", () => {
+  settingsModal.classList.add("hidden");
+});
+document.getElementById("btn-save-settings")?.addEventListener("click", () => {
+  settingsModal.classList.add("hidden");
+  setFeedback("Đã lưu cấu hình.", true);
+});
+
+render();
+fetchHostInfo(state.host)
+  .then((host) => {
+    state.host = host;
+    render();
+  })
+  .catch(() => {
+    // Fallback sang local state khi chạy không có Tauri
+  });

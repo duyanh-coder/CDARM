@@ -1,0 +1,95 @@
+import { invoke } from "@tauri-apps/api/core";
+import { HostState } from "../types";
+
+interface HostInfoDto {
+  id: string;
+  pin: string;
+  os: string;
+  agent_running: boolean;
+  unattended_enabled: boolean;
+  unattended_password_set: boolean;
+  auto_start: boolean;
+  permissions: {
+    mouse_keyboard: boolean;
+    clipboard: boolean;
+    file_transfer: boolean;
+  };
+}
+
+function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+}
+
+function mapDtoToHostState(dto: HostInfoDto): HostState {
+  return {
+    id: dto.id,
+    pin: dto.pin,
+    agentRunning: dto.agent_running,
+    unattendedEnabled: dto.unattended_enabled,
+    unattendedPasswordSet: dto.unattended_password_set,
+    autoStart: dto.auto_start,
+    permissions: {
+      mouseKeyboard: dto.permissions.mouse_keyboard,
+      clipboard: dto.permissions.clipboard,
+      fileTransfer: dto.permissions.file_transfer,
+    },
+  };
+}
+
+export async function fetchHostInfo(fallback: HostState): Promise<HostState> {
+  if (!isTauriRuntime()) return fallback;
+  const dto = await invoke<HostInfoDto>("get_host_info");
+  return mapDtoToHostState(dto);
+}
+
+export async function requestRefreshPin(fallbackGen: () => string, current: HostState): Promise<HostState> {
+  if (!isTauriRuntime()) {
+    return { ...current, pin: fallbackGen() };
+  }
+  const dto = await invoke<HostInfoDto>("refresh_pin");
+  return mapDtoToHostState(dto);
+}
+
+export async function updateAgentRunning(running: boolean, current: HostState): Promise<HostState> {
+  if (!isTauriRuntime()) {
+    return { ...current, agentRunning: running };
+  }
+  const dto = await invoke<HostInfoDto>("set_agent_running", { running });
+  return mapDtoToHostState(dto);
+}
+
+export async function updateUnattendedAccess(
+  enabled: boolean,
+  password: string | undefined,
+  current: HostState
+): Promise<HostState> {
+  if (!isTauriRuntime()) {
+    return {
+      ...current,
+      unattendedEnabled: enabled,
+      unattendedPasswordSet: current.unattendedPasswordSet || Boolean(password),
+    };
+  }
+  const dto = await invoke<HostInfoDto>("set_unattended_access", {
+    enabled,
+    password: password ?? null,
+  });
+  return mapDtoToHostState(dto);
+}
+
+export async function updateHostPermissions(
+  permissions: HostState["permissions"],
+  current: HostState
+): Promise<HostState> {
+  if (!isTauriRuntime()) {
+    return { ...current, permissions };
+  }
+  const dto = await invoke<HostInfoDto>("set_host_permissions", {
+    permissions: {
+      mouse_keyboard: permissions.mouseKeyboard,
+      clipboard: permissions.clipboard,
+      file_transfer: permissions.fileTransfer,
+    },
+  });
+  return mapDtoToHostState(dto);
+}
