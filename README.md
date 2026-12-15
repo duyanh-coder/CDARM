@@ -4,6 +4,19 @@
 
 ---
 
+## Tải về (Downloads — v0.1.0)
+
+| Hệ điều hành | Loại gói | Dung lượng | Link tải trực tiếp |
+| :--- | :--- | :--- | :--- |
+| **Windows (x64)** | Bộ cài đặt nhanh (`.exe` NSIS) | ~1.0 MB | [Tải CDARM_0.1.0_x64-setup.exe](https://github.com/duyanh-coder/CDARM/raw/main/releases/v0.1.0/CDARM_0.1.0_x64-setup.exe) |
+| **Windows (x64)** | Bộ cài đặt doanh nghiệp (`.msi`) | ~1.4 MB | [Tải CDARM_0.1.0_x64_en-US.msi](https://github.com/duyanh-coder/CDARM/raw/main/releases/v0.1.0/CDARM_0.1.0_x64_en-US.msi) |
+| **Windows (x64)** | Bản chạy ngay không cần cài (`Portable`) | ~2.7 MB | [Tải CDARM_0.1.0_x64-portable.exe](https://github.com/duyanh-coder/CDARM/raw/main/releases/v0.1.0/CDARM_0.1.0_x64-portable.exe) |
+| **macOS (Apple Silicon & Intel)** | Bộ cài đặt `.dmg` Universal | — | Xem [GitHub Releases](https://github.com/duyanh-coder/CDARM/releases) (build tự động qua GitHub Actions) |
+
+> **Lưu ý:** Toàn bộ các bản build phát hành mới nhất (Windows & macOS) cũng được cập nhật tại trang **[Releases](https://github.com/duyanh-coder/CDARM/releases)**.
+
+---
+
 ## Mục tiêu & Đặc điểm nổi bật
 
 - **Nhỏ gọn & Nhẹ (Lightweight):** Dung lượng bộ cài mục tiêu `< 15 MB`, tiêu tốn RAM thấp khi chạy nền, khởi động nhanh.
