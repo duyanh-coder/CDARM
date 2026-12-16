@@ -1,0 +1,10 @@
+[package]
+name = "cdarm-relay"
+version = "0.1.0"
+edition = "2021"
+description = "Minimalist Signaling & E2EE Relay Server for CDARM"
+
+[dependencies]
+tokio = { version = "1", features = ["net", "io-util", "sync", "rt-multi-thread", "macros"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

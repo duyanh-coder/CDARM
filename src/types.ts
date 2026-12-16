@@ -26,6 +26,7 @@ export interface HostState {
 }
 
 export interface IncomingRequest {
+  requestId?: string;
   callerId: string;
   callerName: string;
   callerOs: OsType;

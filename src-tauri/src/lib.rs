@@ -6,9 +6,10 @@ pub mod tray;
 
 use capture::{CaptureStreamManager, DisplayInfo, QualityMode, VideoFramePayload};
 use input::{inject_remote_input, RemoteInputEvent};
+use network::{LanPeerInfo, NetworkState};
 use state::{current_os, generate_pin, hash_secret, AppState, HostInfoDto, HostPermissions};
-use std::sync::Mutex;
-use tauri::{AppHandle, State};
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Manager, State};
 
 pub struct CaptureState(pub Mutex<CaptureStreamManager>);
 
@@ -146,10 +147,21 @@ fn stop_capture_stream(capture_state: State<'_, CaptureState>) -> Result<(), Str
 }
 
 #[tauri::command]
-fn send_remote_input(
+async fn send_remote_input(
     event: RemoteInputEvent,
     state: State<'_, AppState>,
+    net_state: State<'_, NetworkState>,
 ) -> Result<(), String> {
+    // Nếu đang có kết nối mạng tới máy khác -> gửi event qua TCP E2EE
+    let tx_opt = {
+        let net = net_state.0.lock().await;
+        net.client_input_tx.clone()
+    };
+    if let Some(tx) = tx_opt {
+        return tx.send(event).await.map_err(|e| format!("Send input failed: {e}"));
+    }
+
+    // Ngược lại (chế độ loopback cục bộ) -> inject trực tiếp nếu Host cho phép
     let allowed = {
         let guard = state.0.lock().map_err(|_| "State lock poisoned".to_string())?;
         guard.agent_running && guard.permissions.mouse_keyboard
@@ -160,13 +172,68 @@ fn send_remote_input(
     inject_remote_input(event)
 }
 
+#[tauri::command]
+async fn discover_lan_peers(state: State<'_, AppState>) -> Result<Vec<LanPeerInfo>, String> {
+    let local_id = {
+        let guard = state.0.lock().map_err(|_| "State lock poisoned".to_string())?;
+        guard.id.clone()
+    };
+    network::discover_lan_peers(local_id).await
+}
+
+#[tauri::command]
+async fn connect_remote_peer(
+    app: AppHandle,
+    target_addr: String,
+    secret: String,
+    state: State<'_, AppState>,
+    net_state: State<'_, NetworkState>,
+) -> Result<(), String> {
+    let caller_id = {
+        let guard = state.0.lock().map_err(|_| "State lock poisoned".to_string())?;
+        guard.id.clone()
+    };
+    network::connect_remote_peer(app, Arc::clone(&net_state.0), target_addr, caller_id, secret).await
+}
+
+#[tauri::command]
+async fn disconnect_remote_peer(net_state: State<'_, NetworkState>) -> Result<(), String> {
+    let mut net = net_state.0.lock().await;
+    if let Some(tx) = net.client_disconnect_tx.take() {
+        let _ = tx.send(());
+    }
+    net.client_input_tx = None;
+    Ok(())
+}
+
+#[tauri::command]
+async fn respond_incoming_request(
+    request_id: String,
+    accepted: bool,
+    net_state: State<'_, NetworkState>,
+) -> Result<(), String> {
+    let mut net = net_state.0.lock().await;
+    if let Some(tx) = net.pending_requests.remove(&request_id) {
+        let _ = tx.send(accepted);
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState::new())
         .manage(CaptureState(Mutex::new(CaptureStreamManager::new())))
+        .manage(NetworkState::new())
         .setup(|app| {
             tray::init_tray(app)?;
+            let app_state = app.state::<AppState>();
+            let net_state = app.state::<NetworkState>();
+            network::start_host_network(
+                app.handle().clone(),
+                Arc::clone(&app_state.0),
+                Arc::clone(&net_state.0),
+            );
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -181,7 +248,11 @@ pub fn run() {
             start_capture_stream,
             update_capture_stream,
             stop_capture_stream,
-            send_remote_input
+            send_remote_input,
+            discover_lan_peers,
+            connect_remote_peer,
+            disconnect_remote_peer,
+            respond_incoming_request
         ])
         .run(tauri::generate_context!())
         .expect("error while running CDARM application");

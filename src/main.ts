@@ -1,9 +1,15 @@
 import { ActiveSession, HostState, IncomingRequest, PeerDevice, QualityPreset } from "./types";
 import {
+  connectRemotePeer,
+  disconnectRemotePeer,
+  discoverLanPeers,
   fetchDisplays,
   fetchHostInfo,
+  isTauriRuntime,
+  onIncomingRequest,
   onVideoFrame,
   requestRefreshPin,
+  respondIncomingRequest,
   sendRemoteInput,
   startCaptureStream,
   stopCaptureStream,
@@ -228,7 +234,12 @@ function renderClientView(): void {
   });
 }
 
-function openSession(targetId: string, targetName: string, targetOs: "windows" | "macos"): void {
+function openSession(
+  targetId: string,
+  targetName: string,
+  targetOs: "windows" | "macos",
+  isNetworkSession = false
+): void {
   const isLoopback = targetId.replace(/\s+/g, "") === "127.0.0.1";
   const existing = state.sessions.find((s) => s.targetId === targetId);
   if (!existing) {
@@ -239,7 +250,7 @@ function openSession(targetId: string, targetName: string, targetOs: "windows" |
       quality: "auto",
       displayIndex: 1,
       clipboardSync: true,
-      interactiveInput: !isLoopback,
+      interactiveInput: isNetworkSession || !isLoopback,
       fps: 60,
       latencyMs: 18,
       startedAt: Date.now(),
@@ -248,17 +259,24 @@ function openSession(targetId: string, targetName: string, targetOs: "windows" |
   state.activeTab = `session:${targetId}`;
   document.title = `CDARM - Remote Session [${targetId}]`;
   render();
-  fetchDisplays()
-    .then((displays) => {
-      state.displayCount = Math.max(1, displays.length);
-      return startCaptureStream(0, "auto");
-    })
-    .catch(() => {
-      // Bỏ qua nếu chạy ở chế độ browser prototype
-    });
+
+  if (!isNetworkSession) {
+    fetchDisplays()
+      .then((displays) => {
+        state.displayCount = Math.max(1, displays.length);
+        return startCaptureStream(0, "auto");
+      })
+      .catch(() => {
+        // Bỏ qua nếu chạy ở chế độ browser prototype
+      });
+  }
 }
 
-function handleConnect(): void {
+function isIpOrHostAddr(val: string): boolean {
+  return /^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(val) || val.includes(":");
+}
+
+async function handleConnect(): Promise<void> {
   const rawId = inputRemoteId.value.trim();
   const normalizedId = rawId.replace(/\s+/g, "");
 
@@ -279,7 +297,6 @@ function handleConnect(): void {
     return;
   }
 
-  // Loopback hoặc peer có sẵn
   const matchedPeer = state.peers.find((p) => p.id.replace(/\s+/g, "") === normalizedId);
   if (matchedPeer && !matchedPeer.online) {
     setFeedback("Peer not found or offline");
@@ -292,11 +309,29 @@ function handleConnect(): void {
     return;
   }
 
+  if (isTauriRuntime() && isIpOrHostAddr(normalizedId) && normalizedId !== "127.0.0.1") {
+    btnConnect.disabled = true;
+    btnConnect.textContent = "Connecting...";
+    setFeedback(`Connecting E2EE to ${normalizedId}...`, true);
+    try {
+      await connectRemotePeer(normalizedId, inputRemotePin.value.trim());
+      setFeedback("");
+      openSession(rawId, `LAN Peer (${rawId})`, "windows", true);
+    } catch (err) {
+      setFeedback(String(err));
+    } finally {
+      btnConnect.disabled = false;
+      btnConnect.textContent = "Connect";
+    }
+    return;
+  }
+
   setFeedback("");
   openSession(
     matchedPeer ? matchedPeer.id : rawId,
     matchedPeer ? matchedPeer.name : isLoopback ? "Local Loopback" : `Remote PC (${rawId})`,
-    matchedPeer ? matchedPeer.os : "windows"
+    matchedPeer ? matchedPeer.os : "windows",
+    false
   );
 }
 
@@ -345,12 +380,18 @@ function render(): void {
           };
           render();
         },
-        onAcceptIncoming: () => {
+        onAcceptIncoming: async () => {
+          if (state.incomingRequest?.requestId) {
+            await respondIncomingRequest(state.incomingRequest.requestId, true).catch(() => {});
+          }
           state.activeHostCaller = state.incomingRequest;
           state.incomingRequest = null;
           render();
         },
-        onRejectIncoming: () => {
+        onRejectIncoming: async () => {
+          if (state.incomingRequest?.requestId) {
+            await respondIncomingRequest(state.incomingRequest.requestId, false).catch(() => {});
+          }
           state.incomingRequest = null;
           state.activeHostCaller = null;
           render();
@@ -376,6 +417,7 @@ function render(): void {
     renderSessionView(mainContent, session, state.displayCount, state.smartKeymap, {
       onDisconnect: (id) => {
         stopCaptureStream().catch(() => {});
+        disconnectRemotePeer().catch(() => {});
         state.sessions = state.sessions.filter((s) => s.targetId !== id);
         state.activeTab = "client";
         render();
@@ -464,10 +506,36 @@ onVideoFrame((frame) => {
     metrics.textContent = `Display ${frame.display_index + 1}/${state.displayCount} · ${frame.width}x${frame.height} · ${frame.fps} FPS`;
   }
 }).catch(() => {});
+onIncomingRequest((req) => {
+  state.incomingRequest = {
+    requestId: req.request_id,
+    callerId: req.caller_id,
+    callerName: req.caller_name,
+    callerOs: req.caller_os === "macos" ? "macos" : "windows",
+    requestedAt: new Date().toLocaleTimeString(),
+  };
+  state.activeTab = "host";
+  render();
+}).catch(() => {});
 fetchHostInfo(state.host)
   .then((host) => {
     state.host = host;
     render();
+    return discoverLanPeers();
+  })
+  .then((lanPeers) => {
+    if (lanPeers.length > 0) {
+      const mapped = lanPeers.map((p) => ({
+        id: p.ip,
+        name: `${p.name} (${p.id})`,
+        os: (p.os === "macos" ? "macos" : "windows") as "windows" | "macos",
+        online: true,
+        isLan: true,
+        lastSeen: "LAN Live",
+      }));
+      state.peers = [...mapped, ...state.peers];
+      render();
+    }
   })
   .catch(() => {
     // Fallback sang local state khi chạy không có Tauri

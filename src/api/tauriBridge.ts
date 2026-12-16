@@ -33,7 +33,7 @@ interface HostInfoDto {
   };
 }
 
-function isTauriRuntime(): boolean {
+export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
@@ -155,6 +155,52 @@ export type RemoteInputPayload =
 export async function sendRemoteInput(event: RemoteInputPayload): Promise<void> {
   if (!isTauriRuntime()) return;
   await invoke("send_remote_input", { event });
+}
+
+export interface LanPeerInfo {
+  id: string;
+  name: string;
+  os: string;
+  ip: string;
+  port: number;
+}
+
+export interface IncomingRequestPayload {
+  request_id: string;
+  caller_id: string;
+  caller_name: string;
+  caller_os: string;
+}
+
+export async function discoverLanPeers(): Promise<LanPeerInfo[]> {
+  if (!isTauriRuntime()) return [];
+  return invoke<LanPeerInfo[]>("discover_lan_peers");
+}
+
+export async function connectRemotePeer(targetAddr: string, secret: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("connect_remote_peer", { targetAddr, secret });
+}
+
+export async function disconnectRemotePeer(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("disconnect_remote_peer");
+}
+
+export async function respondIncomingRequest(requestId: string, accepted: boolean): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("respond_incoming_request", { requestId, accepted });
+}
+
+export async function onIncomingRequest(
+  handler: (req: IncomingRequestPayload) => void
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<IncomingRequestPayload>("cdarm://incoming-request", (event) => {
+    handler(event.payload);
+  });
 }
 
 export async function onVideoFrame(

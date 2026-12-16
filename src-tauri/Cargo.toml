@@ -20,6 +20,9 @@ xcap = "0.8"
 jpeg-encoder = "0.6"
 base64 = "0.22"
 enigo = "0.3"
+tokio = { version = "1", features = ["net", "io-util", "sync", "rt-multi-thread", "time", "macros"] }
+chacha20poly1305 = "0.10"
+sha2 = "0.10"
 
 [profile.release]
 panic = "abort"

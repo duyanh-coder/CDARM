@@ -7,6 +7,7 @@ dist-ssr/
 # Rust / Tauri
 src-tauri/target/
 src-tauri/gen/
+server/target/
 
 # OS & Editor
 .DS_Store

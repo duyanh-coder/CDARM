@@ -21,7 +21,7 @@ pub struct DisplayInfo {
     pub is_primary: bool,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VideoFramePayload {
     pub display_index: usize,
     pub width: u32,

@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -31,11 +31,11 @@ pub struct AppStateInner {
     pub permissions: HostPermissions,
 }
 
-pub struct AppState(pub Mutex<AppStateInner>);
+pub struct AppState(pub Arc<Mutex<AppStateInner>>);
 
 impl AppState {
     pub fn new() -> Self {
-        Self(Mutex::new(AppStateInner {
+        Self(Arc::new(Mutex::new(AppStateInner {
             id: generate_device_id(),
             pin: generate_pin(),
             agent_running: true,
@@ -47,7 +47,7 @@ impl AppState {
                 clipboard: true,
                 file_transfer: true,
             },
-        }))
+        })))
     }
 }
 

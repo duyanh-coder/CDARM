@@ -12,8 +12,8 @@
 | **Giai đoạn 2** | Kết nối Tauri Backend (ID, PIN, Unattended, Host State) & Kiểm thử UI Computer Use | **Hoàn thành** | Đã viết `state.rs` + 6 Tauri commands, `tauriBridge.ts`, tạo bộ icon Tauri (`icon.ico`/`icon.icns`), `cargo check` pass & pass 5/5 test UI Computer Use |
 | **Giai đoạn 3** | Screen Capture & Video Pipeline (Windows & macOS) | **Hoàn thành** | `xcap` + `jpeg-encoder`, `list_displays`, `CaptureStreamManager` phát `cdarm://video-frame`, Session View hiển thị stream thật + FPS, `cargo test` & `npm run build` pass |
 | **Giai đoạn 4** | Input Injection & Ánh xạ phím tắt Windows <-> macOS | **Hoàn thành** | `enigo` (`SendInput`/`CGEvent`), tọa độ chuẩn hóa đa màn hình, Smart Keymap `Ctrl`/`Cmd`, nút `Input: View Only / Interactive`, `cargo test` (3/3) & `npm run build` pass |
-| **Giai đoạn 5** | Mạng Direct LAN, P2P Hole Punching, Relay & Bảo mật E2EE | **Tiếp theo** | QUIC / WebRTC + Signaling server + Unattended Access |
-| **Giai đoạn 6** | Tính năng làm việc từ xa & Đóng gói + Kiểm thử Computer Use | **Chưa bắt đầu** | Clipboard 2 chiều, File transfer, Multi-monitor, build `< 15 MB` |
+| **Giai đoạn 5** | Mạng Direct LAN, P2P Hole Punching, Relay & Bảo mật E2EE | **Hoàn thành** | TCP Direct LAN (`21115`), UDP LAN Discovery (`21116`), E2EE `ChaCha20Poly1305`, `cdarm-relay` (`server/`), `cargo test` (4/4) & `npm run build` pass |
+| **Giai đoạn 6** | Tính năng làm việc từ xa & Đóng gói + Kiểm thử Computer Use | **Tiếp theo** | Clipboard 2 chiều, File transfer, Multi-monitor, build `< 15 MB` |
 
 ---
 
