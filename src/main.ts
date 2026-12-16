@@ -53,32 +53,34 @@ const state = {
   } as HostState,
   incomingRequest: null as IncomingRequest | null,
   activeHostCaller: null as IncomingRequest | null,
-  peers: [
-    {
-      id: "719 204 881",
-      name: "MacBook Pro - Design",
-      os: "macos",
-      online: true,
-      isLan: true,
-      lastSeen: "2 mins ago",
-    },
-    {
-      id: "305 662 194",
-      name: "Office Workstation Win11",
-      os: "windows",
-      online: true,
-      isLan: false,
-      lastSeen: "1 hour ago",
-    },
-    {
-      id: "912 440 508",
-      name: "Home Mini PC",
-      os: "windows",
-      online: false,
-      isLan: false,
-      lastSeen: "Yesterday",
-    },
-  ] as PeerDevice[],
+  peers: (isTauriRuntime()
+    ? []
+    : [
+        {
+          id: "719 204 881",
+          name: "MacBook Pro - Design",
+          os: "macos",
+          online: true,
+          isLan: true,
+          lastSeen: "2 mins ago",
+        },
+        {
+          id: "305 662 194",
+          name: "Office Workstation Win11",
+          os: "windows",
+          online: true,
+          isLan: false,
+          lastSeen: "1 hour ago",
+        },
+        {
+          id: "912 440 508",
+          name: "Home Mini PC",
+          os: "windows",
+          online: false,
+          isLan: false,
+          lastSeen: "Yesterday",
+        },
+      ]) as PeerDevice[],
   displayCount: 1,
   smartKeymap: true,
   sessions: [] as ActiveSession[],
@@ -350,7 +352,11 @@ async function handleConnect(): Promise<void> {
     return;
   }
 
-  if (isTauriRuntime() && isIpOrHostAddr(normalizedId) && normalizedId !== "127.0.0.1") {
+  if (isTauriRuntime() && normalizedId !== "127.0.0.1") {
+    if (!isIpOrHostAddr(normalizedId)) {
+      setFeedback("Vui lòng nhập LAN IP của máy đích (VD: 192.168.1.15) hoặc bấm Scan LAN.");
+      return;
+    }
     btnConnect.disabled = true;
     btnConnect.textContent = "Connecting...";
     setFeedback(`Connecting E2EE to ${normalizedId}...`, true);

@@ -70,7 +70,7 @@ export function renderSessionView(
           alt="Remote Desktop Stream"
           class="hidden"
           draggable="false"
-          style="max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; user-select: none;"
+          style="width: 100%; height: 100%; object-fit: contain; border-radius: 6px; user-select: none;"
         />
         <div id="simulated-screen-box" class="simulated-screen">
           <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -81,7 +81,7 @@ export function renderSessionView(
           </div>
           <textarea
             id="remote-test-editor"
-            placeholder="Khu vực kiểm thử bàn phím & clipboard (TC-05 / TC-06): thử gõ CDARM_TEST_OK hoặc dán text..."
+            placeholder="Đang chờ khung hình từ máy đích... (hoặc dùng để test phím/clipboard)"
           ></textarea>
         </div>
       </div>

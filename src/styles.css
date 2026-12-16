@@ -508,6 +508,7 @@ body {
 
 .remote-canvas-area {
   flex: 1;
+  min-height: 280px;
   display: flex;
   flex-direction: column;
   align-items: center;
