@@ -5,6 +5,7 @@ pub mod state;
 pub mod tray;
 
 use capture::{CaptureStreamManager, DisplayInfo, QualityMode, VideoFramePayload};
+use input::{inject_remote_input, RemoteInputEvent};
 use state::{current_os, generate_pin, hash_secret, AppState, HostInfoDto, HostPermissions};
 use std::sync::Mutex;
 use tauri::{AppHandle, State};
@@ -144,6 +145,21 @@ fn stop_capture_stream(capture_state: State<'_, CaptureState>) -> Result<(), Str
     Ok(())
 }
 
+#[tauri::command]
+fn send_remote_input(
+    event: RemoteInputEvent,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let allowed = {
+        let guard = state.0.lock().map_err(|_| "State lock poisoned".to_string())?;
+        guard.agent_running && guard.permissions.mouse_keyboard
+    };
+    if !allowed {
+        return Err("Mouse & Keyboard control is disabled on Host".to_string());
+    }
+    inject_remote_input(event)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -164,7 +180,8 @@ pub fn run() {
             capture_snapshot,
             start_capture_stream,
             update_capture_stream,
-            stop_capture_stream
+            stop_capture_stream,
+            send_remote_input
         ])
         .run(tauri::generate_context!())
         .expect("error while running CDARM application");

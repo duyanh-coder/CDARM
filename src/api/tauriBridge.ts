@@ -136,6 +136,27 @@ export async function stopCaptureStream(): Promise<void> {
   await invoke("stop_capture_stream");
 }
 
+export type RemoteInputPayload =
+  | { kind: "mouse_move"; norm_x: number; norm_y: number; display_index: number }
+  | { kind: "mouse_button"; button: "left" | "right" | "middle"; pressed: boolean }
+  | { kind: "mouse_wheel"; delta_x: number; delta_y: number }
+  | {
+      kind: "key_action";
+      key: string;
+      pressed: boolean;
+      ctrl: boolean;
+      alt: boolean;
+      shift: boolean;
+      meta: boolean;
+      smart_keymap: boolean;
+      source_os: "windows" | "macos";
+    };
+
+export async function sendRemoteInput(event: RemoteInputPayload): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("send_remote_input", { event });
+}
+
 export async function onVideoFrame(
   handler: (frame: VideoFramePayload) => void
 ): Promise<UnlistenFn> {

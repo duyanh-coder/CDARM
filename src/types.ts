@@ -39,6 +39,7 @@ export interface ActiveSession {
   quality: QualityPreset;
   displayIndex: number;
   clipboardSync: boolean;
+  interactiveInput: boolean;
   fps: number;
   latencyMs: number;
   startedAt: number;

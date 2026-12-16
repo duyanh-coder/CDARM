@@ -1,17 +1,25 @@
 import { ActiveSession, QualityPreset } from "../types";
+import { RemoteInputPayload } from "../api/tauriBridge";
 
 export interface SessionViewCallbacks {
   onDisconnect: (targetId: string) => void;
   onChangeQuality: (targetId: string, quality: QualityPreset) => void;
   onSwitchDisplay: (targetId: string) => void;
   onToggleClipboard: (targetId: string) => void;
+  onToggleInput: (targetId: string) => void;
   onSendFile: (targetId: string, fileName: string) => void;
+  onRemoteInput: (targetId: string, event: RemoteInputPayload) => void;
+}
+
+function detectClientOs(): "windows" | "macos" {
+  return navigator.userAgent.toLowerCase().includes("mac") ? "macos" : "windows";
 }
 
 export function renderSessionView(
   container: HTMLElement,
   session: ActiveSession,
   displayCount: number,
+  smartKeymap: boolean,
   cb: SessionViewCallbacks
 ): void {
   container.innerHTML = `
@@ -26,6 +34,9 @@ export function renderSessionView(
         </div>
 
         <div class="toolbar-group">
+          <button type="button" class="toolbar-btn" id="btn-toggle-input" data-testid="btn-toggle-input">
+            Input: ${session.interactiveInput ? "Interactive" : "View Only"}
+          </button>
           <button type="button" class="toolbar-btn" id="btn-display">
             Display (${session.displayIndex}/${Math.max(1, displayCount)})
           </button>
@@ -52,12 +63,13 @@ export function renderSessionView(
         </div>
       </div>
 
-      <div class="remote-canvas-area">
+      <div class="remote-canvas-area" id="remote-canvas-area" tabindex="0">
         <img
           id="remote-stream-img"
           alt="Remote Desktop Stream"
           class="hidden"
-          style="max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px;"
+          draggable="false"
+          style="max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px; user-select: none;"
         />
         <div id="simulated-screen-box" class="simulated-screen">
           <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -77,6 +89,10 @@ export function renderSessionView(
 
   container.querySelector("#btn-disconnect")?.addEventListener("click", () => {
     cb.onDisconnect(session.targetId);
+  });
+
+  container.querySelector("#btn-toggle-input")?.addEventListener("click", () => {
+    cb.onToggleInput(session.targetId);
   });
 
   container.querySelector("#btn-display")?.addEventListener("click", () => {
@@ -101,4 +117,108 @@ export function renderSessionView(
       }
     }
   });
+
+  // Bắt sự kiện chuột & bàn phím khi bật chế độ Interactive
+  const streamImg = container.querySelector("#remote-stream-img") as HTMLImageElement | null;
+  const canvasArea = container.querySelector("#remote-canvas-area") as HTMLElement | null;
+  let lastMoveSent = 0;
+
+  if (streamImg && canvasArea) {
+    const computeNorm = (e: MouseEvent): { x: number; y: number } | null => {
+      const rect = streamImg.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+      const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+      return { x, y };
+    };
+
+    streamImg.addEventListener("mousemove", (e) => {
+      if (!session.interactiveInput) return;
+      const now = performance.now();
+      if (now - lastMoveSent < 28) return;
+      lastMoveSent = now;
+      const pos = computeNorm(e);
+      if (pos) {
+        cb.onRemoteInput(session.targetId, {
+          kind: "mouse_move",
+          norm_x: pos.x,
+          norm_y: pos.y,
+          display_index: Math.max(0, session.displayIndex - 1),
+        });
+      }
+    });
+
+    const mapBtn = (btn: number): "left" | "right" | "middle" =>
+      btn === 2 ? "right" : btn === 1 ? "middle" : "left";
+
+    streamImg.addEventListener("mousedown", (e) => {
+      if (!session.interactiveInput) return;
+      canvasArea.focus();
+      cb.onRemoteInput(session.targetId, {
+        kind: "mouse_button",
+        button: mapBtn(e.button),
+        pressed: true,
+      });
+    });
+
+    streamImg.addEventListener("mouseup", (e) => {
+      if (!session.interactiveInput) return;
+      cb.onRemoteInput(session.targetId, {
+        kind: "mouse_button",
+        button: mapBtn(e.button),
+        pressed: false,
+      });
+    });
+
+    streamImg.addEventListener("contextmenu", (e) => {
+      if (session.interactiveInput) e.preventDefault();
+    });
+
+    streamImg.addEventListener(
+      "wheel",
+      (e) => {
+        if (!session.interactiveInput) return;
+        e.preventDefault();
+        cb.onRemoteInput(session.targetId, {
+          kind: "mouse_wheel",
+          delta_x: Math.round(e.deltaX / 30),
+          delta_y: Math.round(-e.deltaY / 30),
+        });
+      },
+      { passive: false }
+    );
+
+    const sourceOs = detectClientOs();
+    canvasArea.addEventListener("keydown", (e) => {
+      if (!session.interactiveInput) return;
+      e.preventDefault();
+      cb.onRemoteInput(session.targetId, {
+        kind: "key_action",
+        key: e.key,
+        pressed: true,
+        ctrl: e.ctrlKey,
+        alt: e.altKey,
+        shift: e.shiftKey,
+        meta: e.metaKey,
+        smart_keymap: smartKeymap,
+        source_os: sourceOs,
+      });
+    });
+
+    canvasArea.addEventListener("keyup", (e) => {
+      if (!session.interactiveInput) return;
+      e.preventDefault();
+      cb.onRemoteInput(session.targetId, {
+        kind: "key_action",
+        key: e.key,
+        pressed: false,
+        ctrl: e.ctrlKey,
+        alt: e.altKey,
+        shift: e.shiftKey,
+        meta: e.metaKey,
+        smart_keymap: smartKeymap,
+        source_os: sourceOs,
+      });
+    });
+  }
 }

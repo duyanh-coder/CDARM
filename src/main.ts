@@ -4,6 +4,7 @@ import {
   fetchHostInfo,
   onVideoFrame,
   requestRefreshPin,
+  sendRemoteInput,
   startCaptureStream,
   stopCaptureStream,
   updateAgentRunning,
@@ -69,6 +70,7 @@ const state = {
     },
   ] as PeerDevice[],
   displayCount: 1,
+  smartKeymap: true,
   sessions: [] as ActiveSession[],
 };
 
@@ -227,6 +229,7 @@ function renderClientView(): void {
 }
 
 function openSession(targetId: string, targetName: string, targetOs: "windows" | "macos"): void {
+  const isLoopback = targetId.replace(/\s+/g, "") === "127.0.0.1";
   const existing = state.sessions.find((s) => s.targetId === targetId);
   if (!existing) {
     state.sessions.push({
@@ -236,6 +239,7 @@ function openSession(targetId: string, targetName: string, targetOs: "windows" |
       quality: "auto",
       displayIndex: 1,
       clipboardSync: true,
+      interactiveInput: !isLoopback,
       fps: 60,
       latencyMs: 18,
       startedAt: Date.now(),
@@ -369,7 +373,7 @@ function render(): void {
       return;
     }
 
-    renderSessionView(mainContent, session, state.displayCount, {
+    renderSessionView(mainContent, session, state.displayCount, state.smartKeymap, {
       onDisconnect: (id) => {
         stopCaptureStream().catch(() => {});
         state.sessions = state.sessions.filter((s) => s.targetId !== id);
@@ -398,8 +402,18 @@ function render(): void {
           render();
         }
       },
+      onToggleInput: (id) => {
+        const s = state.sessions.find((item) => item.targetId === id);
+        if (s) {
+          s.interactiveInput = !s.interactiveInput;
+          render();
+        }
+      },
       onSendFile: () => {
         // Đã xử lý hiển thị trạng thái trong sessionView
+      },
+      onRemoteInput: (_id, event) => {
+        sendRemoteInput(event).catch(() => {});
       },
     });
   }
@@ -428,6 +442,8 @@ document.getElementById("btn-close-settings")?.addEventListener("click", () => {
   settingsModal.classList.add("hidden");
 });
 document.getElementById("btn-save-settings")?.addEventListener("click", () => {
+  const keymapEl = document.getElementById("setting-keymap") as HTMLInputElement | null;
+  if (keymapEl) state.smartKeymap = keymapEl.checked;
   settingsModal.classList.add("hidden");
   setFeedback("Đã lưu cấu hình.", true);
 });
