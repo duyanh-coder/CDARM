@@ -6,10 +6,14 @@ import {
   fetchDisplays,
   fetchHostInfo,
   isTauriRuntime,
+  onClipboardUpdate,
+  onFileReceived,
   onIncomingRequest,
   onVideoFrame,
   requestRefreshPin,
   respondIncomingRequest,
+  sendClipboardText,
+  sendRemoteFile,
   sendRemoteInput,
   startCaptureStream,
   stopCaptureStream,
@@ -451,8 +455,24 @@ function render(): void {
           render();
         }
       },
-      onSendFile: () => {
-        // Đã xử lý hiển thị trạng thái trong sessionView
+      onSendFile: (_id, file) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = String(reader.result || "");
+          const base64 = result.includes(",") ? result.split(",")[1] : result;
+          sendRemoteFile(file.name, file.size, base64).catch(() => {});
+        };
+        reader.readAsDataURL(file);
+      },
+      onSyncClipboard: async () => {
+        try {
+          const text = await navigator.clipboard.readText();
+          if (text) {
+            await sendClipboardText(text);
+          }
+        } catch {
+          // Bỏ qua nếu trình duyệt chặn đọc clipboard
+        }
       },
       onRemoteInput: (_id, event) => {
         sendRemoteInput(event).catch(() => {});
@@ -516,6 +536,12 @@ onIncomingRequest((req) => {
   };
   state.activeTab = "host";
   render();
+}).catch(() => {});
+onClipboardUpdate((text) => {
+  navigator.clipboard.writeText(text).catch(() => {});
+}).catch(() => {});
+onFileReceived((info) => {
+  setFeedback(`Đã nhận file: ${info.file_name} -> ${info.saved_path}`, true);
 }).catch(() => {});
 fetchHostInfo(state.host)
   .then((host) => {

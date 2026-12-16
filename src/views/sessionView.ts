@@ -7,7 +7,8 @@ export interface SessionViewCallbacks {
   onSwitchDisplay: (targetId: string) => void;
   onToggleClipboard: (targetId: string) => void;
   onToggleInput: (targetId: string) => void;
-  onSendFile: (targetId: string, fileName: string) => void;
+  onSendFile: (targetId: string, file: File) => void;
+  onSyncClipboard: (targetId: string) => void;
   onRemoteInput: (targetId: string, event: RemoteInputPayload) => void;
 }
 
@@ -101,6 +102,9 @@ export function renderSessionView(
 
   container.querySelector("#btn-clipboard")?.addEventListener("click", () => {
     cb.onToggleClipboard(session.targetId);
+    if (session.clipboardSync) {
+      cb.onSyncClipboard(session.targetId);
+    }
   });
 
   container.querySelector("#select-quality")?.addEventListener("change", (e) => {
@@ -110,7 +114,7 @@ export function renderSessionView(
   container.querySelector("#input-send-file")?.addEventListener("change", (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (file) {
-      cb.onSendFile(session.targetId, file.name);
+      cb.onSendFile(session.targetId, file);
       const statusEl = container.querySelector("#session-file-status");
       if (statusEl) {
         statusEl.textContent = `Sent: ${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`;
@@ -173,6 +177,74 @@ export function renderSessionView(
     streamImg.addEventListener("contextmenu", (e) => {
       if (session.interactiveInput) e.preventDefault();
     });
+
+    // Hỗ trợ cảm ứng (Touch) trên Android / Tablet
+    const computeTouchNorm = (touch: Touch): { x: number; y: number } | null => {
+      const rect = streamImg.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      return {
+        x: Math.min(1, Math.max(0, (touch.clientX - rect.left) / rect.width)),
+        y: Math.min(1, Math.max(0, (touch.clientY - rect.top) / rect.height)),
+      };
+    };
+
+    streamImg.addEventListener(
+      "touchstart",
+      (e) => {
+        if (!session.interactiveInput || e.touches.length === 0) return;
+        e.preventDefault();
+        const pos = computeTouchNorm(e.touches[0]);
+        if (pos) {
+          cb.onRemoteInput(session.targetId, {
+            kind: "mouse_move",
+            norm_x: pos.x,
+            norm_y: pos.y,
+            display_index: Math.max(0, session.displayIndex - 1),
+          });
+          cb.onRemoteInput(session.targetId, {
+            kind: "mouse_button",
+            button: "left",
+            pressed: true,
+          });
+        }
+      },
+      { passive: false }
+    );
+
+    streamImg.addEventListener(
+      "touchmove",
+      (e) => {
+        if (!session.interactiveInput || e.touches.length === 0) return;
+        e.preventDefault();
+        const now = performance.now();
+        if (now - lastMoveSent < 28) return;
+        lastMoveSent = now;
+        const pos = computeTouchNorm(e.touches[0]);
+        if (pos) {
+          cb.onRemoteInput(session.targetId, {
+            kind: "mouse_move",
+            norm_x: pos.x,
+            norm_y: pos.y,
+            display_index: Math.max(0, session.displayIndex - 1),
+          });
+        }
+      },
+      { passive: false }
+    );
+
+    streamImg.addEventListener(
+      "touchend",
+      (e) => {
+        if (!session.interactiveInput) return;
+        e.preventDefault();
+        cb.onRemoteInput(session.targetId, {
+          kind: "mouse_button",
+          button: "left",
+          pressed: false,
+        });
+      },
+      { passive: false }
+    );
 
     streamImg.addEventListener(
       "wheel",

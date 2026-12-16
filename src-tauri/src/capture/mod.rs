@@ -1,15 +1,23 @@
 //! Cross-platform Screen Capture & Video Frame Pipeline (Windows DXGI/GDI & macOS ScreenCaptureKit via xcap).
 
+#[cfg(not(target_os = "android"))]
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+#[cfg(not(target_os = "android"))]
 use jpeg_encoder::{ColorType, Encoder};
 use serde::{Deserialize, Serialize};
 use std::sync::{
     atomic::{AtomicBool, Ordering},
     Arc, Mutex,
 };
-use std::thread::{self, JoinHandle};
+use std::thread::JoinHandle;
+#[cfg(not(target_os = "android"))]
+use std::thread;
+#[cfg(not(target_os = "android"))]
 use std::time::{Duration, Instant};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
+#[cfg(not(target_os = "android"))]
+use tauri::Emitter;
+#[cfg(not(target_os = "android"))]
 use xcap::Monitor;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -64,6 +72,7 @@ impl QualityMode {
 }
 
 /// Liệt kê tất cả màn hình hiện có trên Windows / macOS.
+#[cfg(not(target_os = "android"))]
 pub fn list_displays() -> Result<Vec<DisplayInfo>, String> {
     let monitors = Monitor::all().map_err(|e| format!("Failed to enumerate monitors: {e}"))?;
     let mut result = Vec::with_capacity(monitors.len());
@@ -83,7 +92,13 @@ pub fn list_displays() -> Result<Vec<DisplayInfo>, String> {
     Ok(result)
 }
 
+#[cfg(target_os = "android")]
+pub fn list_displays() -> Result<Vec<DisplayInfo>, String> {
+    Ok(vec![])
+}
+
 /// Chụp 1 frame từ màn hình `display_index` và nén thành JPEG base64 data URL.
+#[cfg(not(target_os = "android"))]
 pub fn capture_jpeg_frame(
     display_index: usize,
     quality: QualityMode,
@@ -113,6 +128,14 @@ pub fn capture_jpeg_frame(
 
     let data_url = format!("data:image/jpeg;base64,{}", BASE64.encode(&jpeg_buf));
     Ok((width, height, data_url))
+}
+
+#[cfg(target_os = "android")]
+pub fn capture_jpeg_frame(
+    _display_index: usize,
+    _quality: QualityMode,
+) -> Result<(u32, u32, String), String> {
+    Err("Screen capture host is only supported on Desktop (Windows/macOS)".to_string())
 }
 
 #[derive(Debug, Clone)]
@@ -147,6 +170,10 @@ impl CaptureStreamManager {
         }
     }
 
+    #[cfg(target_os = "android")]
+    pub fn start(&mut self, _app: AppHandle, _display_index: usize, _quality: QualityMode) {}
+
+    #[cfg(not(target_os = "android"))]
     pub fn start(&mut self, app: AppHandle, display_index: usize, quality: QualityMode) {
         self.stop();
         self.update_config(display_index, quality);

@@ -4,13 +4,14 @@
 
 ---
 
-## Tải về (Downloads — v0.1.0)
+## Tải về (Downloads — v0.2.0)
 
 | Hệ điều hành | Loại gói | Dung lượng | Link tải trực tiếp |
 | :--- | :--- | :--- | :--- |
-| **Windows (x64)** | Bộ cài đặt nhanh (`.exe` NSIS) | ~1.0 MB | [Tải CDARM_0.1.0_x64-setup.exe](https://github.com/duyanh-coder/CDARM/raw/main/releases/v0.1.0/CDARM_0.1.0_x64-setup.exe) |
-| **Windows (x64)** | Bộ cài đặt doanh nghiệp (`.msi`) | ~1.4 MB | [Tải CDARM_0.1.0_x64_en-US.msi](https://github.com/duyanh-coder/CDARM/raw/main/releases/v0.1.0/CDARM_0.1.0_x64_en-US.msi) |
-| **Windows (x64)** | Bản chạy ngay không cần cài (`Portable`) | ~2.7 MB | [Tải CDARM_0.1.0_x64-portable.exe](https://github.com/duyanh-coder/CDARM/raw/main/releases/v0.1.0/CDARM_0.1.0_x64-portable.exe) |
+| **Windows (x64)** | Bộ cài đặt nhanh (`.exe` NSIS) | ~1.1 MB | [Tải CDARM_0.2.0_x64-setup.exe](https://github.com/duyanh-coder/CDARM/raw/main/releases/v0.2.0/CDARM_0.2.0_x64-setup.exe) |
+| **Windows (x64)** | Bộ cài đặt doanh nghiệp (`.msi`) | ~1.6 MB | [Tải CDARM_0.2.0_x64_en-US.msi](https://github.com/duyanh-coder/CDARM/raw/main/releases/v0.2.0/CDARM_0.2.0_x64_en-US.msi) |
+| **Windows (x64)** | Bản chạy ngay không cần cài (`Portable`) | ~2.9 MB | [Tải CDARM_0.2.0_x64-portable.exe](https://github.com/duyanh-coder/CDARM/raw/main/releases/v0.2.0/CDARM_0.2.0_x64-portable.exe) |
+| **Android (arm64)** | File cài đặt `.apk` (Client điều khiển PC từ xa) | ~5.4 MB | [Tải CDARM_0.2.0_android-arm64.apk](https://github.com/duyanh-coder/CDARM/raw/main/releases/v0.2.0/CDARM_0.2.0_android-arm64.apk) |
 | **macOS (Apple Silicon & Intel)** | Bộ cài đặt `.dmg` Universal | — | Xem [GitHub Releases](https://github.com/duyanh-coder/CDARM/releases) (build tự động qua GitHub Actions) |
 
 > **Lưu ý:** Toàn bộ các bản build phát hành mới nhất (Windows & macOS) cũng được cập nhật tại trang **[Releases](https://github.com/duyanh-coder/CDARM/releases)**.

@@ -24,6 +24,29 @@ pub const DEFAULT_DISCOVERY_PORT: u16 = 21116;
 const MSG_VIDEO_FRAME: u8 = 1;
 const MSG_INPUT_EVENT: u8 = 2;
 const MSG_PING: u8 = 3;
+const MSG_CLIPBOARD: u8 = 4;
+const MSG_FILE_TRANSFER: u8 = 5;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileTransferPayload {
+    pub file_name: String,
+    pub size: usize,
+    pub data_base64: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FileReceivedEvent {
+    pub file_name: String,
+    pub saved_path: String,
+    pub size: usize,
+}
+
+#[derive(Debug, Clone)]
+pub enum OutboundPacket {
+    Input(RemoteInputEvent),
+    Clipboard(String),
+    File(FileTransferPayload),
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LanPeerInfo {
@@ -65,7 +88,7 @@ struct AuthDecision {
 
 pub struct NetworkManagerInner {
     pub pending_requests: HashMap<String, oneshot::Sender<bool>>,
-    pub client_input_tx: Option<mpsc::Sender<RemoteInputEvent>>,
+    pub client_outbound_tx: Option<mpsc::Sender<OutboundPacket>>,
     pub client_disconnect_tx: Option<oneshot::Sender<()>>,
 }
 
@@ -75,10 +98,36 @@ impl NetworkState {
     pub fn new() -> Self {
         Self(Arc::new(Mutex::new(NetworkManagerInner {
             pending_requests: HashMap::new(),
-            client_input_tx: None,
+            client_outbound_tx: None,
             client_disconnect_tx: None,
         })))
     }
+}
+
+/// Làm sạch tên file và lưu vào thư mục `Downloads/CDARM`.
+pub fn save_received_file(file_name: &str, data_base64: &str) -> Result<String, String> {
+    use base64::{engine::general_purpose::STANDARD as BASE64, Engine as _};
+    let clean_name = std::path::Path::new(file_name)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .filter(|s| !s.is_empty())
+        .unwrap_or("received_file.bin");
+
+    let base_dir = std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."))
+        .join("Downloads")
+        .join("CDARM");
+
+    std::fs::create_dir_all(&base_dir).map_err(|e| format!("Cannot create Downloads/CDARM: {e}"))?;
+    let bytes = BASE64
+        .decode(data_base64)
+        .map_err(|e| format!("Invalid base64 file data: {e}"))?;
+
+    let dest = base_dir.join(clean_name);
+    std::fs::write(&dest, &bytes).map_err(|e| format!("Cannot write file: {e}"))?;
+    Ok(dest.to_string_lossy().to_string())
 }
 
 /// Sinh khóa phiên 256-bit từ secret (PIN/Password) và nonce ngẫu nhiên.
@@ -352,8 +401,9 @@ async fn handle_incoming_peer(
     let session_key = derive_session_key(&resp.secret, &nonce);
     let (mut reader, mut writer) = stream.into_split();
 
-    // Task 1: Đọc Input Events từ Client (direction = 2)
+    // Task 1: Đọc Input, Clipboard & File từ Client (direction = 2)
     let state_in = Arc::clone(&app_state);
+    let app_in = app.clone();
     let recv_task = tokio::spawn(async move {
         let mut seq: u64 = 0;
         loop {
@@ -361,14 +411,41 @@ async fn handle_incoming_peer(
                 break;
             };
             seq += 1;
-            if msg_type == MSG_INPUT_EVENT {
-                let allowed = state_in
-                    .lock()
-                    .map(|g| g.agent_running && g.permissions.mouse_keyboard)
-                    .unwrap_or(false);
-                if allowed {
-                    if let Ok(ev) = serde_json::from_slice::<RemoteInputEvent>(&payload) {
-                        let _ = inject_remote_input(ev);
+            let (running, allow_input, allow_clip, allow_file) = state_in
+                .lock()
+                .map(|g| {
+                    (
+                        g.agent_running,
+                        g.permissions.mouse_keyboard,
+                        g.permissions.clipboard,
+                        g.permissions.file_transfer,
+                    )
+                })
+                .unwrap_or((false, false, false, false));
+
+            if !running {
+                continue;
+            }
+
+            if msg_type == MSG_INPUT_EVENT && allow_input {
+                if let Ok(ev) = serde_json::from_slice::<RemoteInputEvent>(&payload) {
+                    let _ = inject_remote_input(ev);
+                }
+            } else if msg_type == MSG_CLIPBOARD && allow_clip {
+                if let Ok(text) = String::from_utf8(payload) {
+                    let _ = app_in.emit("cdarm://clipboard-update", text);
+                }
+            } else if msg_type == MSG_FILE_TRANSFER && allow_file {
+                if let Ok(file_msg) = serde_json::from_slice::<FileTransferPayload>(&payload) {
+                    if let Ok(saved_path) = save_received_file(&file_msg.file_name, &file_msg.data_base64) {
+                        let _ = app_in.emit(
+                            "cdarm://file-received",
+                            FileReceivedEvent {
+                                file_name: file_msg.file_name,
+                                saved_path,
+                                size: file_msg.size,
+                            },
+                        );
                     }
                 }
             }
@@ -492,12 +569,12 @@ pub async fn connect_remote_peer(
     let session_key = derive_session_key(&secret, &challenge.nonce);
     let (mut reader, mut writer) = stream.into_split();
 
-    let (input_tx, mut input_rx) = mpsc::channel::<RemoteInputEvent>(64);
+    let (out_tx, mut out_rx) = mpsc::channel::<OutboundPacket>(64);
     let (disc_tx, mut disc_rx) = oneshot::channel::<()>();
 
     {
         let mut net = net_state.lock().await;
-        net.client_input_tx = Some(input_tx);
+        net.client_outbound_tx = Some(out_tx);
         net.client_disconnect_tx = Some(disc_tx);
     }
 
@@ -511,10 +588,15 @@ pub async fn connect_remote_peer(
                 _ = &mut disc_rx => {
                     break;
                 }
-                maybe_ev = input_rx.recv() => {
-                    let Some(ev) = maybe_ev else { break; };
-                    if let Ok(bytes) = serde_json::to_vec(&ev) {
-                        if write_encrypted_frame(&mut writer, &session_key, seq_out, 2, MSG_INPUT_EVENT, &bytes).await.is_err() {
+                maybe_pkt = out_rx.recv() => {
+                    let Some(pkt) = maybe_pkt else { break; };
+                    let (msg_type, bytes_res) = match pkt {
+                        OutboundPacket::Input(ev) => (MSG_INPUT_EVENT, serde_json::to_vec(&ev).map_err(|e| e.to_string())),
+                        OutboundPacket::Clipboard(text) => (MSG_CLIPBOARD, Ok(text.into_bytes())),
+                        OutboundPacket::File(file) => (MSG_FILE_TRANSFER, serde_json::to_vec(&file).map_err(|e| e.to_string())),
+                    };
+                    if let Ok(bytes) = bytes_res {
+                        if write_encrypted_frame(&mut writer, &session_key, seq_out, 2, msg_type, &bytes).await.is_err() {
                             break;
                         }
                         seq_out += 1;
@@ -538,7 +620,7 @@ pub async fn connect_remote_peer(
         }
 
         let mut net = net_cleanup.lock().await;
-        net.client_input_tx = None;
+        net.client_outbound_tx = None;
         net.client_disconnect_tx = None;
     });
 

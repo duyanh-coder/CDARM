@@ -6,7 +6,7 @@ pub mod tray;
 
 use capture::{CaptureStreamManager, DisplayInfo, QualityMode, VideoFramePayload};
 use input::{inject_remote_input, RemoteInputEvent};
-use network::{LanPeerInfo, NetworkState};
+use network::{FileTransferPayload, LanPeerInfo, NetworkState, OutboundPacket};
 use state::{current_os, generate_pin, hash_secret, AppState, HostInfoDto, HostPermissions};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, State};
@@ -155,10 +155,13 @@ async fn send_remote_input(
     // Nếu đang có kết nối mạng tới máy khác -> gửi event qua TCP E2EE
     let tx_opt = {
         let net = net_state.0.lock().await;
-        net.client_input_tx.clone()
+        net.client_outbound_tx.clone()
     };
     if let Some(tx) = tx_opt {
-        return tx.send(event).await.map_err(|e| format!("Send input failed: {e}"));
+        return tx
+            .send(OutboundPacket::Input(event))
+            .await
+            .map_err(|e| format!("Send input failed: {e}"));
     }
 
     // Ngược lại (chế độ loopback cục bộ) -> inject trực tiếp nếu Host cho phép
@@ -202,7 +205,47 @@ async fn disconnect_remote_peer(net_state: State<'_, NetworkState>) -> Result<()
     if let Some(tx) = net.client_disconnect_tx.take() {
         let _ = tx.send(());
     }
-    net.client_input_tx = None;
+    net.client_outbound_tx = None;
+    Ok(())
+}
+
+#[tauri::command]
+async fn send_clipboard_text(text: String, net_state: State<'_, NetworkState>) -> Result<(), String> {
+    let tx_opt = {
+        let net = net_state.0.lock().await;
+        net.client_outbound_tx.clone()
+    };
+    if let Some(tx) = tx_opt {
+        tx.send(OutboundPacket::Clipboard(text))
+            .await
+            .map_err(|e| format!("Send clipboard failed: {e}"))?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn send_remote_file(
+    file_name: String,
+    size: usize,
+    data_base64: String,
+    net_state: State<'_, NetworkState>,
+) -> Result<(), String> {
+    let tx_opt = {
+        let net = net_state.0.lock().await;
+        net.client_outbound_tx.clone()
+    };
+    if let Some(tx) = tx_opt {
+        tx.send(OutboundPacket::File(FileTransferPayload {
+            file_name,
+            size,
+            data_base64,
+        }))
+        .await
+        .map_err(|e| format!("Send file failed: {e}"))?;
+        return Ok(());
+    }
+    // Fallback loopback local: lưu trực tiếp vào Downloads/CDARM
+    let _ = network::save_received_file(&file_name, &data_base64)?;
     Ok(())
 }
 
@@ -252,7 +295,9 @@ pub fn run() {
             discover_lan_peers,
             connect_remote_peer,
             disconnect_remote_peer,
-            respond_incoming_request
+            respond_incoming_request,
+            send_clipboard_text,
+            send_remote_file
         ])
         .run(tauri::generate_context!())
         .expect("error while running CDARM application");

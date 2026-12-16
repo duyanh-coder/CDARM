@@ -203,6 +203,40 @@ export async function onIncomingRequest(
   });
 }
 
+export interface FileReceivedEvent {
+  file_name: string;
+  saved_path: string;
+  size: number;
+}
+
+export async function sendClipboardText(text: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("send_clipboard_text", { text });
+}
+
+export async function sendRemoteFile(
+  fileName: string,
+  size: number,
+  dataBase64: string
+): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("send_remote_file", { fileName, size, dataBase64 });
+}
+
+export async function onClipboardUpdate(
+  handler: (text: string) => void
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<string>("cdarm://clipboard-update", (event) => handler(event.payload));
+}
+
+export async function onFileReceived(
+  handler: (info: FileReceivedEvent) => void
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) return () => {};
+  return listen<FileReceivedEvent>("cdarm://file-received", (event) => handler(event.payload));
+}
+
 export async function onVideoFrame(
   handler: (frame: VideoFramePayload) => void
 ): Promise<UnlistenFn> {

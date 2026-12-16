@@ -1,8 +1,10 @@
 //! Cross-platform Input Injection (Windows SendInput & macOS CGEvent via enigo) + Smart Work Keymap.
 
 use crate::state::current_os;
+#[cfg(not(target_os = "android"))]
 use enigo::{Axis, Button, Coordinate, Direction, Enigo, Key, Keyboard, Mouse, Settings};
 use serde::{Deserialize, Serialize};
+#[cfg(not(target_os = "android"))]
 use xcap::Monitor;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -102,6 +104,7 @@ pub fn normalize_to_screen_coords(
     (px, py)
 }
 
+#[cfg(not(target_os = "android"))]
 fn map_mouse_button(name: &str) -> Button {
     match name {
         "right" => Button::Right,
@@ -110,6 +113,7 @@ fn map_mouse_button(name: &str) -> Button {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn map_dom_key(key: &str) -> Option<Key> {
     match key {
         "Enter" => Some(Key::Return),
@@ -155,6 +159,7 @@ fn map_dom_key(key: &str) -> Option<Key> {
     }
 }
 
+#[cfg(not(target_os = "android"))]
 pub fn inject_remote_input(event: RemoteInputEvent) -> Result<(), String> {
     let mut enigo =
         Enigo::new(&Settings::default()).map_err(|e| format!("Enigo init failed: {e}"))?;
@@ -264,6 +269,11 @@ pub fn inject_remote_input(event: RemoteInputEvent) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+#[cfg(target_os = "android")]
+pub fn inject_remote_input(_event: RemoteInputEvent) -> Result<(), String> {
+    Err("Input injection host is only supported on Desktop".to_string())
 }
 
 #[cfg(test)]

@@ -1,11 +1,14 @@
-use tauri::{
-    menu::{Menu, MenuItem},
-    tray::TrayIconBuilder,
-    App, Manager,
-};
+use tauri::App;
 
-/// Khởi tạo System Tray / Menu Bar cho bản Host Agent chạy ngầm.
+/// Khởi tạo System Tray / Menu Bar cho bản Host Agent chạy ngầm (Desktop).
+#[cfg(not(target_os = "android"))]
 pub fn init_tray(app: &App) -> tauri::Result<()> {
+    use tauri::{
+        menu::{Menu, MenuItem},
+        tray::TrayIconBuilder,
+        Manager,
+    };
+
     let show_item = MenuItem::with_id(app, "show", "Open CDARM", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit Background Agent", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
@@ -32,5 +35,10 @@ pub fn init_tray(app: &App) -> tauri::Result<()> {
 
     let _tray = builder.build(app)?;
 
+    Ok(())
+}
+
+#[cfg(target_os = "android")]
+pub fn init_tray(_app: &App) -> tauri::Result<()> {
     Ok(())
 }
