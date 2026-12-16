@@ -7,7 +7,9 @@ pub mod tray;
 use capture::{CaptureStreamManager, DisplayInfo, QualityMode, VideoFramePayload};
 use input::{inject_remote_input, RemoteInputEvent};
 use network::{FileTransferPayload, LanPeerInfo, NetworkState, OutboundPacket};
-use state::{current_os, generate_pin, hash_secret, AppState, HostInfoDto, HostPermissions};
+use state::{
+    current_os, generate_pin, get_local_lan_ip, hash_secret, AppState, HostInfoDto, HostPermissions,
+};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, State};
 
@@ -17,6 +19,7 @@ fn to_dto(inner: &state::AppStateInner) -> HostInfoDto {
     HostInfoDto {
         id: inner.id.clone(),
         pin: inner.pin.clone(),
+        local_ip: get_local_lan_ip(),
         os: current_os(),
         agent_running: inner.agent_running,
         unattended_enabled: inner.unattended_enabled,

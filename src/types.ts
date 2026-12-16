@@ -14,6 +14,7 @@ export interface PeerDevice {
 export interface HostState {
   id: string;
   pin: string;
+  localIp?: string;
   agentRunning: boolean;
   unattendedEnabled: boolean;
   unattendedPasswordSet: boolean;

@@ -140,6 +140,13 @@ function renderClientView(): void {
         </div>
         <p class="muted">Your ID (chia sẻ mã này để người khác kết nối)</p>
         <div class="this-desk-id" data-testid="host-id-value">${state.host.id}</div>
+        ${
+          state.host.localIp
+            ? `<p class="muted" style="margin: -6px 0 10px 0;">
+                 LAN IP (dùng kết nối nội bộ): <strong style="font-family: var(--font-mono); color: var(--text-main);" data-testid="host-lan-ip">${state.host.localIp}</strong>
+               </p>`
+            : ""
+        }
 
         <div class="pin-box">
           <div>
@@ -161,7 +168,12 @@ function renderClientView(): void {
       <section class="card">
         <div class="card-title">
           <span>Recent Sessions & Discovered Devices</span>
-          <span class="muted">${state.peers.filter((p) => p.online).length} online</span>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span class="muted">${state.peers.filter((p) => p.online).length} online</span>
+            <button type="button" class="btn-secondary" id="btn-scan-lan" style="padding: 4px 8px; font-size: 11.5px;">
+              Scan LAN
+            </button>
+          </div>
         </div>
 
         <div class="peer-grid">
@@ -221,6 +233,31 @@ function renderClientView(): void {
   mainContent.querySelector("#btn-open-host-tab")?.addEventListener("click", () => {
     state.activeTab = "host";
     render();
+  });
+
+  mainContent.querySelector("#btn-scan-lan")?.addEventListener("click", async () => {
+    setFeedback("Đang quét thiết bị CDARM trong mạng LAN...", true);
+    try {
+      const lanPeers = await discoverLanPeers();
+      if (lanPeers.length > 0) {
+        const mapped = lanPeers.map((p) => ({
+          id: p.ip,
+          name: `${p.name} (${p.id})`,
+          os: (p.os === "macos" ? "macos" : "windows") as "windows" | "macos",
+          online: true,
+          isLan: true,
+          lastSeen: "LAN Live",
+        }));
+        const existingIds = new Set(mapped.map((m) => m.id));
+        state.peers = [...mapped, ...state.peers.filter((p) => !existingIds.has(p.id))];
+        setFeedback(`Tìm thấy ${lanPeers.length} máy trong mạng LAN.`, true);
+      } else {
+        setFeedback("Không tìm thấy máy nào qua UDP broadcast. Hãy nhập trực tiếp LAN IP của PC.", true);
+      }
+      render();
+    } catch {
+      setFeedback("Không thể quét LAN trên thiết bị này. Hãy nhập trực tiếp LAN IP của PC.", true);
+    }
   });
 
   mainContent.querySelectorAll<HTMLButtonElement>("[data-fill-peer]").forEach((btn) => {

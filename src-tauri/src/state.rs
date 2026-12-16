@@ -13,6 +13,7 @@ pub struct HostPermissions {
 pub struct HostInfoDto {
     pub id: String,
     pub pin: String,
+    pub local_ip: String,
     pub os: &'static str,
     pub agent_running: bool,
     pub unattended_enabled: bool,
@@ -68,6 +69,18 @@ pub fn current_os() -> &'static str {
     {
         "other"
     }
+}
+
+/// Lấy địa chỉ IP LAN hiện tại của máy (không gửi gói tin ra ngoài).
+pub fn get_local_lan_ip() -> String {
+    if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
+        if sock.connect("8.8.8.8:80").is_ok() {
+            if let Ok(addr) = sock.local_addr() {
+                return addr.ip().to_string();
+            }
+        }
+    }
+    "127.0.0.1".to_string()
 }
 
 /// Sinh mã 9 chữ số dựa trên hostname + thời gian khởi tạo (sẽ lưu persistent ở Giai đoạn 5).

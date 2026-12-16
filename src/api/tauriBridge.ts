@@ -21,6 +21,7 @@ export interface VideoFramePayload {
 interface HostInfoDto {
   id: string;
   pin: string;
+  local_ip?: string;
   os: string;
   agent_running: boolean;
   unattended_enabled: boolean;
@@ -41,6 +42,7 @@ function mapDtoToHostState(dto: HostInfoDto): HostState {
   return {
     id: dto.id,
     pin: dto.pin,
+    localIp: dto.local_ip,
     agentRunning: dto.agent_running,
     unattendedEnabled: dto.unattended_enabled,
     unattendedPasswordSet: dto.unattended_password_set,
