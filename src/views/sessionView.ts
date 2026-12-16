@@ -11,6 +11,7 @@ export interface SessionViewCallbacks {
 export function renderSessionView(
   container: HTMLElement,
   session: ActiveSession,
+  displayCount: number,
   cb: SessionViewCallbacks
 ): void {
   container.innerHTML = `
@@ -19,14 +20,14 @@ export function renderSessionView(
         <div class="toolbar-group">
           <strong>${session.targetName}</strong>
           <span class="os-tag">${session.targetOs.toUpperCase()}</span>
-          <span style="font-size: 12px; color: #9ca3af;">
-            Display ${session.displayIndex} · ${session.fps} FPS · ${session.latencyMs}ms
+          <span id="session-metrics" style="font-size: 12px; color: #9ca3af;">
+            Display ${session.displayIndex}/${Math.max(1, displayCount)} · ${session.fps} FPS · ${session.latencyMs}ms
           </span>
         </div>
 
         <div class="toolbar-group">
           <button type="button" class="toolbar-btn" id="btn-display">
-            Display (${session.displayIndex}/2)
+            Display (${session.displayIndex}/${Math.max(1, displayCount)})
           </button>
           <button type="button" class="toolbar-btn" id="btn-clipboard">
             Clipboard: ${session.clipboardSync ? "ON" : "OFF"}
@@ -52,10 +53,16 @@ export function renderSessionView(
       </div>
 
       <div class="remote-canvas-area">
-        <div class="simulated-screen">
+        <img
+          id="remote-stream-img"
+          alt="Remote Desktop Stream"
+          class="hidden"
+          style="max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 6px;"
+        />
+        <div id="simulated-screen-box" class="simulated-screen">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="font-size: 12px; color: #94a3b8;">
-              CDARM - Remote Session [${session.targetId}] (Prototype Canvas)
+              CDARM - Remote Session [${session.targetId}] (Waiting for video stream / Test Pad)
             </span>
             <span id="session-file-status" style="font-size: 12px; color: #34d399;"></span>
           </div>

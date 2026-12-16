@@ -1,8 +1,13 @@
 import { ActiveSession, HostState, IncomingRequest, PeerDevice, QualityPreset } from "./types";
 import {
+  fetchDisplays,
   fetchHostInfo,
+  onVideoFrame,
   requestRefreshPin,
+  startCaptureStream,
+  stopCaptureStream,
   updateAgentRunning,
+  updateCaptureStream,
   updateHostPermissions,
   updateUnattendedAccess,
 } from "./api/tauriBridge";
@@ -63,6 +68,7 @@ const state = {
       lastSeen: "Yesterday",
     },
   ] as PeerDevice[],
+  displayCount: 1,
   sessions: [] as ActiveSession[],
 };
 
@@ -238,6 +244,14 @@ function openSession(targetId: string, targetName: string, targetOs: "windows" |
   state.activeTab = `session:${targetId}`;
   document.title = `CDARM - Remote Session [${targetId}]`;
   render();
+  fetchDisplays()
+    .then((displays) => {
+      state.displayCount = Math.max(1, displays.length);
+      return startCaptureStream(0, "auto");
+    })
+    .catch(() => {
+      // Bỏ qua nếu chạy ở chế độ browser prototype
+    });
 }
 
 function handleConnect(): void {
@@ -355,20 +369,25 @@ function render(): void {
       return;
     }
 
-    renderSessionView(mainContent, session, {
+    renderSessionView(mainContent, session, state.displayCount, {
       onDisconnect: (id) => {
+        stopCaptureStream().catch(() => {});
         state.sessions = state.sessions.filter((s) => s.targetId !== id);
         state.activeTab = "client";
         render();
       },
       onChangeQuality: (id, quality: QualityPreset) => {
         const s = state.sessions.find((item) => item.targetId === id);
-        if (s) s.quality = quality;
+        if (s) {
+          s.quality = quality;
+          updateCaptureStream(Math.max(0, s.displayIndex - 1), quality).catch(() => {});
+        }
       },
       onSwitchDisplay: (id) => {
         const s = state.sessions.find((item) => item.targetId === id);
         if (s) {
-          s.displayIndex = s.displayIndex === 1 ? 2 : 1;
+          s.displayIndex = (s.displayIndex % Math.max(1, state.displayCount)) + 1;
+          updateCaptureStream(s.displayIndex - 1, s.quality).catch(() => {});
           render();
         }
       },
@@ -414,6 +433,21 @@ document.getElementById("btn-save-settings")?.addEventListener("click", () => {
 });
 
 render();
+onVideoFrame((frame) => {
+  const img = document.getElementById("remote-stream-img") as HTMLImageElement | null;
+  const simBox = document.getElementById("simulated-screen-box");
+  const metrics = document.getElementById("session-metrics");
+  if (img) {
+    img.src = frame.data_url;
+    img.classList.remove("hidden");
+  }
+  if (simBox) {
+    simBox.classList.add("hidden");
+  }
+  if (metrics) {
+    metrics.textContent = `Display ${frame.display_index + 1}/${state.displayCount} · ${frame.width}x${frame.height} · ${frame.fps} FPS`;
+  }
+}).catch(() => {});
 fetchHostInfo(state.host)
   .then((host) => {
     state.host = host;

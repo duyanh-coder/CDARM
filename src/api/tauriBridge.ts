@@ -1,5 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
-import { HostState } from "../types";
+import { listen, UnlistenFn } from "@tauri-apps/api/event";
+import { HostState, QualityPreset } from "../types";
+
+export interface DisplayInfo {
+  index: number;
+  name: string;
+  width: number;
+  height: number;
+  is_primary: boolean;
+}
+
+export interface VideoFramePayload {
+  display_index: number;
+  width: number;
+  height: number;
+  fps: number;
+  data_url: string;
+}
 
 interface HostInfoDto {
   id: string;
@@ -92,4 +109,40 @@ export async function updateHostPermissions(
     },
   });
   return mapDtoToHostState(dto);
+}
+
+export async function fetchDisplays(): Promise<DisplayInfo[]> {
+  if (!isTauriRuntime()) {
+    return [
+      { index: 0, name: "Primary Display", width: 1920, height: 1080, is_primary: true },
+      { index: 1, name: "Secondary Display", width: 1920, height: 1080, is_primary: false },
+    ];
+  }
+  return invoke<DisplayInfo[]>("list_displays");
+}
+
+export async function startCaptureStream(displayIndex: number, quality: QualityPreset): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("start_capture_stream", { displayIndex, quality });
+}
+
+export async function updateCaptureStream(displayIndex: number, quality: QualityPreset): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("update_capture_stream", { displayIndex, quality });
+}
+
+export async function stopCaptureStream(): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("stop_capture_stream");
+}
+
+export async function onVideoFrame(
+  handler: (frame: VideoFramePayload) => void
+): Promise<UnlistenFn> {
+  if (!isTauriRuntime()) {
+    return () => {};
+  }
+  return listen<VideoFramePayload>("cdarm://video-frame", (event) => {
+    handler(event.payload);
+  });
 }

@@ -4,8 +4,12 @@ pub mod network;
 pub mod state;
 pub mod tray;
 
+use capture::{CaptureStreamManager, DisplayInfo, QualityMode, VideoFramePayload};
 use state::{current_os, generate_pin, hash_secret, AppState, HostInfoDto, HostPermissions};
-use tauri::State;
+use std::sync::Mutex;
+use tauri::{AppHandle, State};
+
+pub struct CaptureState(pub Mutex<CaptureStreamManager>);
 
 fn to_dto(inner: &state::AppStateInner) -> HostInfoDto {
     HostInfoDto {
@@ -83,10 +87,68 @@ fn verify_incoming_auth(secret: String, state: State<'_, AppState>) -> Result<bo
     Ok(false)
 }
 
+#[tauri::command]
+fn list_displays() -> Result<Vec<DisplayInfo>, String> {
+    capture::list_displays()
+}
+
+#[tauri::command]
+fn capture_snapshot(display_index: usize, quality: String) -> Result<VideoFramePayload, String> {
+    let q = QualityMode::from_str(&quality);
+    let (width, height, data_url) = capture::capture_jpeg_frame(display_index, q)?;
+    Ok(VideoFramePayload {
+        display_index,
+        width,
+        height,
+        fps: q.target_fps(),
+        data_url,
+    })
+}
+
+#[tauri::command]
+fn start_capture_stream(
+    app: AppHandle,
+    display_index: usize,
+    quality: String,
+    capture_state: State<'_, CaptureState>,
+) -> Result<(), String> {
+    let mut mgr = capture_state
+        .0
+        .lock()
+        .map_err(|_| "Capture lock poisoned".to_string())?;
+    mgr.start(app, display_index, QualityMode::from_str(&quality));
+    Ok(())
+}
+
+#[tauri::command]
+fn update_capture_stream(
+    display_index: usize,
+    quality: String,
+    capture_state: State<'_, CaptureState>,
+) -> Result<(), String> {
+    let mgr = capture_state
+        .0
+        .lock()
+        .map_err(|_| "Capture lock poisoned".to_string())?;
+    mgr.update_config(display_index, QualityMode::from_str(&quality));
+    Ok(())
+}
+
+#[tauri::command]
+fn stop_capture_stream(capture_state: State<'_, CaptureState>) -> Result<(), String> {
+    let mut mgr = capture_state
+        .0
+        .lock()
+        .map_err(|_| "Capture lock poisoned".to_string())?;
+    mgr.stop();
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(AppState::new())
+        .manage(CaptureState(Mutex::new(CaptureStreamManager::new())))
         .setup(|app| {
             tray::init_tray(app)?;
             Ok(())
@@ -97,7 +159,12 @@ pub fn run() {
             set_agent_running,
             set_unattended_access,
             set_host_permissions,
-            verify_incoming_auth
+            verify_incoming_auth,
+            list_displays,
+            capture_snapshot,
+            start_capture_stream,
+            update_capture_stream,
+            stop_capture_stream
         ])
         .run(tauri::generate_context!())
         .expect("error while running CDARM application");

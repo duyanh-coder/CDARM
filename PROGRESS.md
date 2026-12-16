@@ -10,8 +10,8 @@
 | :--- | :--- | :--- | :--- |
 | **Giai đoạn 1** | Cấu trúc dự án & Thiết kế UI kiểu AnyDesk (Client + Host Agent chạy ngầm) | **Hoàn thành** | Khung thư mục, UI Client, UI Session, UI Host Agent (Tray / Accept Popup), khung `src-tauri`, `npm run build` pass (`dist/` ~31.5 kB) |
 | **Giai đoạn 2** | Kết nối Tauri Backend (ID, PIN, Unattended, Host State) & Kiểm thử UI Computer Use | **Hoàn thành** | Đã viết `state.rs` + 6 Tauri commands, `tauriBridge.ts`, tạo bộ icon Tauri (`icon.ico`/`icon.icns`), `cargo check` pass & pass 5/5 test UI Computer Use |
-| **Giai đoạn 3** | Screen Capture & Video Pipeline (DXGI Windows / ScreenCaptureKit macOS) | **Tiếp theo** | Capture màn hình + H.264 encode/decode |
-| **Giai đoạn 4** | Input Injection & Ánh xạ phím tắt Windows <-> macOS | **Chưa bắt đầu** | `SendInput` (Win) & `CGEvent` (Mac) + `Ctrl`/`Cmd` keymap |
+| **Giai đoạn 3** | Screen Capture & Video Pipeline (Windows & macOS) | **Hoàn thành** | `xcap` + `jpeg-encoder`, `list_displays`, `CaptureStreamManager` phát `cdarm://video-frame`, Session View hiển thị stream thật + FPS, `cargo test` & `npm run build` pass |
+| **Giai đoạn 4** | Input Injection & Ánh xạ phím tắt Windows <-> macOS | **Tiếp theo** | `SendInput` (Win) & `CGEvent` (Mac) + `Ctrl`/`Cmd` keymap |
 | **Giai đoạn 5** | Mạng Direct LAN, P2P Hole Punching, Relay & Bảo mật E2EE | **Chưa bắt đầu** | QUIC / WebRTC + Signaling server + Unattended Access |
 | **Giai đoạn 6** | Tính năng làm việc từ xa & Đóng gói + Kiểm thử Computer Use | **Chưa bắt đầu** | Clipboard 2 chiều, File transfer, Multi-monitor, build `< 15 MB` |
 
