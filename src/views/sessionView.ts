@@ -12,6 +12,8 @@ export interface SessionViewCallbacks {
   onRemoteInput: (targetId: string, event: RemoteInputPayload) => void;
 }
 
+type TouchMouseMode = "touchpad" | "direct" | "drag";
+
 function detectClientOs(): "windows" | "macos" {
   return navigator.userAgent.toLowerCase().includes("mac") ? "macos" : "windows";
 }
@@ -24,10 +26,12 @@ export function renderSessionView(
   cb: SessionViewCallbacks
 ): void {
   let keysBarOpen = false;
-  let touchDragMode = false;
+  let isFullscreen = false;
+  let fabOpen = false;
+  let mouseMode: TouchMouseMode = "touchpad";
 
   container.innerHTML = `
-    <div class="session-wrapper">
+    <div class="session-wrapper" id="session-wrapper">
       <div class="session-toolbar" data-testid="session-toolbar">
         <div class="toolbar-group">
           <strong>${session.targetName}</strong>
@@ -38,6 +42,9 @@ export function renderSessionView(
         </div>
 
         <div class="toolbar-group">
+          <button type="button" class="toolbar-btn" id="btn-fullscreen" data-testid="btn-fullscreen">
+            ⛶ Fullscreen
+          </button>
           <button type="button" class="toolbar-btn" id="btn-toggle-keys" data-testid="btn-toggle-keys">
             ⌨ Keys
           </button>
@@ -70,10 +77,9 @@ export function renderSessionView(
         </div>
       </div>
 
-      <!-- Menu Phím chức năng & Bàn phím ảo cho Remote (đặc biệt tiện trên Android) -->
+      <!-- Thanh Phím chức năng & Bàn phím ảo cho Android -->
       <div id="session-keys-bar" class="session-keys-bar hidden" data-testid="session-keys-bar">
         <div class="keys-row">
-          <button type="button" class="toolbar-btn" id="btn-touch-drag">Touch: Move/Tap</button>
           <button type="button" class="toolbar-btn" id="btn-right-click">Right Click</button>
           <button type="button" class="toolbar-btn" data-send-key="Escape">Esc</button>
           <button type="button" class="toolbar-btn" data-send-key="Tab">Tab</button>
@@ -106,12 +112,13 @@ export function renderSessionView(
             type="text"
             id="virtual-kbd-input"
             class="virtual-kbd-input"
-            placeholder="Mở bàn phím ảo & gõ chữ gửi sang PC..."
+            placeholder="Bàn phím Android: gõ chữ rồi bấm Send (hoặc Enter)..."
             autocomplete="off"
           />
           <button type="button" class="btn-primary" id="btn-send-text" style="padding: 5px 12px; font-size: 12px;">
-            Send Text
+            Send
           </button>
+          <button type="button" class="toolbar-btn" id="btn-hide-keys">Hide</button>
         </div>
       </div>
 
@@ -136,10 +143,74 @@ export function renderSessionView(
           ></textarea>
         </div>
       </div>
+
+      <!-- Nút Menu Nổi kiểu AnyDesk bên cạnh màn hình -->
+      <div class="floating-fab-container" data-testid="floating-fab-container">
+        <div id="floating-fab-menu" class="floating-fab-menu hidden">
+          <div class="fab-section-title">Screen & Keyboard</div>
+          <button type="button" class="fab-item-btn" id="fab-fullscreen">
+            <span>⛶ Fullscreen</span>
+            <span id="fab-fs-state">OFF</span>
+          </button>
+          <button type="button" class="fab-item-btn" id="fab-keyboard">
+            <span>⌨ Android Keyboard</span>
+            <span>Open</span>
+          </button>
+
+          <div class="fab-section-title">Mouse Mode (Loại chuột)</div>
+          <button type="button" class="fab-item-btn active" data-mouse-mode="touchpad">
+            <span>🖱 Touchpad (Move / Tap)</span>
+            <span>✓</span>
+          </button>
+          <button type="button" class="fab-item-btn" data-mouse-mode="direct">
+            <span>👆 Direct Touch (Tap)</span>
+            <span></span>
+          </button>
+          <button type="button" class="fab-item-btn" data-mouse-mode="drag">
+            <span>✊ Drag Mode (Kéo thả)</span>
+            <span></span>
+          </button>
+          <button type="button" class="fab-item-btn" id="fab-right-click">
+            <span>🖱 Right Click</span>
+            <span>Tap</span>
+          </button>
+
+          <div class="fab-section-title">Function Keys (Phím nhanh)</div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
+            <button type="button" class="toolbar-btn" data-send-key="Escape">Esc</button>
+            <button type="button" class="toolbar-btn" data-send-key="Meta">Win/Cmd</button>
+            <button type="button" class="toolbar-btn" data-combo="alt+Tab">Alt+Tab</button>
+            <button type="button" class="toolbar-btn" data-combo="ctrl+alt+Delete">Ctrl+Alt+Del</button>
+            <button type="button" class="toolbar-btn" data-combo="ctrl+c">Ctrl+C</button>
+            <button type="button" class="toolbar-btn" data-combo="ctrl+v">Ctrl+V</button>
+          </div>
+
+          <button type="button" class="fab-item-btn danger" id="fab-disconnect" style="margin-top: 6px;">
+            <span>✖ Disconnect</span>
+            <span>Exit</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="floating-fab-btn"
+          id="btn-fab-toggle"
+          data-testid="btn-fab-toggle"
+          title="CDARM Quick Menu"
+          aria-label="CDARM Quick Menu"
+        >
+          ☰
+        </button>
+      </div>
     </div>
   `;
 
+  const wrapper = container.querySelector("#session-wrapper") as HTMLElement;
+  const keysBar = container.querySelector("#session-keys-bar") as HTMLElement;
+  const fabMenu = container.querySelector("#floating-fab-menu") as HTMLElement;
+  const virtualKbdInput = container.querySelector("#virtual-kbd-input") as HTMLInputElement | null;
   const sourceOs = detectClientOs();
+
   const sendKeyPress = (
     key: string,
     mods: { ctrl?: boolean; alt?: boolean; shift?: boolean; meta?: boolean } = {}
@@ -158,25 +229,73 @@ export function renderSessionView(
     cb.onRemoteInput(session.targetId, { ...base, pressed: false });
   };
 
-  container.querySelector("#btn-disconnect")?.addEventListener("click", () => {
-    cb.onDisconnect(session.targetId);
-  });
+  const toggleFullscreen = () => {
+    isFullscreen = !isFullscreen;
+    wrapper.classList.toggle("is-fullscreen", isFullscreen);
+    const fsBtn = container.querySelector("#btn-fullscreen");
+    const fabFsState = container.querySelector("#fab-fs-state");
+    if (fsBtn) fsBtn.textContent = isFullscreen ? "✕ Exit Full" : "⛶ Fullscreen";
+    if (fabFsState) fabFsState.textContent = isFullscreen ? "ON" : "OFF";
+    if (isFullscreen) {
+      wrapper.requestFullscreen?.().catch(() => {});
+    } else if (document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  };
+
+  const openAndroidKeyboard = () => {
+    keysBarOpen = true;
+    keysBar.classList.remove("hidden");
+    fabOpen = false;
+    fabMenu.classList.add("hidden");
+    setTimeout(() => {
+      virtualKbdInput?.focus();
+    }, 50);
+  };
+
+  container.querySelector("#btn-disconnect")?.addEventListener("click", () => cb.onDisconnect(session.targetId));
+  container.querySelector("#fab-disconnect")?.addEventListener("click", () => cb.onDisconnect(session.targetId));
+  container.querySelector("#btn-fullscreen")?.addEventListener("click", toggleFullscreen);
+  container.querySelector("#fab-fullscreen")?.addEventListener("click", toggleFullscreen);
+  container.querySelector("#fab-keyboard")?.addEventListener("click", openAndroidKeyboard);
 
   container.querySelector("#btn-toggle-keys")?.addEventListener("click", () => {
     keysBarOpen = !keysBarOpen;
-    container.querySelector("#session-keys-bar")?.classList.toggle("hidden", !keysBarOpen);
+    keysBar.classList.toggle("hidden", !keysBarOpen);
+    if (keysBarOpen) virtualKbdInput?.focus();
   });
 
-  const btnTouchDrag = container.querySelector("#btn-touch-drag");
-  btnTouchDrag?.addEventListener("click", () => {
-    touchDragMode = !touchDragMode;
-    btnTouchDrag.textContent = touchDragMode ? "Touch: Drag" : "Touch: Move/Tap";
+  container.querySelector("#btn-hide-keys")?.addEventListener("click", () => {
+    keysBarOpen = false;
+    keysBar.classList.add("hidden");
   });
 
-  container.querySelector("#btn-right-click")?.addEventListener("click", () => {
+  container.querySelector("#btn-fab-toggle")?.addEventListener("click", () => {
+    fabOpen = !fabOpen;
+    fabMenu.classList.toggle("hidden", !fabOpen);
+  });
+
+  // Chọn loại chuột từ Menu nổi
+  container.querySelectorAll<HTMLButtonElement>("[data-mouse-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const mode = btn.dataset.mouseMode as TouchMouseMode;
+      if (!mode) return;
+      mouseMode = mode;
+      container.querySelectorAll<HTMLButtonElement>("[data-mouse-mode]").forEach((b) => {
+        const active = b.dataset.mouseMode === mode;
+        b.classList.toggle("active", active);
+        const mark = b.querySelector("span:last-child");
+        if (mark) mark.textContent = active ? "✓" : "";
+      });
+    });
+  });
+
+  const triggerRightClick = () => {
     cb.onRemoteInput(session.targetId, { kind: "mouse_button", button: "right", pressed: true });
     cb.onRemoteInput(session.targetId, { kind: "mouse_button", button: "right", pressed: false });
-  });
+  };
+  container.querySelector("#btn-right-click")?.addEventListener("click", triggerRightClick);
+  container.querySelector("#fab-right-click")?.addEventListener("click", triggerRightClick);
 
   container.querySelectorAll<HTMLButtonElement>("[data-send-key]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -201,7 +320,6 @@ export function renderSessionView(
     if (sel?.value) sendKeyPress(sel.value);
   });
 
-  const virtualKbdInput = container.querySelector("#virtual-kbd-input") as HTMLInputElement | null;
   const sendVirtualText = () => {
     if (!virtualKbdInput || !virtualKbdInput.value) return;
     cb.onRemoteInput(session.targetId, { kind: "text_input", text: virtualKbdInput.value });
@@ -213,6 +331,8 @@ export function renderSessionView(
       e.preventDefault();
       sendVirtualText();
       sendKeyPress("Enter");
+    } else if (e.key === "Backspace" && !virtualKbdInput.value) {
+      sendKeyPress("Backspace");
     }
   });
 
@@ -246,7 +366,7 @@ export function renderSessionView(
     }
   });
 
-  // Bắt sự kiện chuột (Desktop) & cảm ứng (Android Trackpad Move/Tap)
+  // Bắt sự kiện chuột (Desktop) & cảm ứng (3 chế độ chuột kiểu AnyDesk)
   const streamImg = container.querySelector("#remote-stream-img") as HTMLImageElement | null;
   const canvasArea = container.querySelector("#remote-canvas-area") as HTMLElement | null;
   let lastMoveSent = 0;
@@ -302,10 +422,13 @@ export function renderSessionView(
       if (session.interactiveInput) e.preventDefault();
     });
 
-    // Touch Trackpad: di chuyển ngón tay = Move chuột; chạm nhanh = Click trái; chỉ Drag khi bật Touch: Drag
     let touchStartX = 0;
     let touchStartY = 0;
     let touchMoved = false;
+    let cursorX = 0.5;
+    let cursorY = 0.5;
+    let prevTouchX = 0;
+    let prevTouchY = 0;
 
     streamImg.addEventListener(
       "touchstart",
@@ -315,16 +438,21 @@ export function renderSessionView(
         const t = e.touches[0];
         touchStartX = t.clientX;
         touchStartY = t.clientY;
+        prevTouchX = t.clientX;
+        prevTouchY = t.clientY;
         touchMoved = false;
+
         const pos = computeNorm(t.clientX, t.clientY);
-        if (pos) {
+        if (pos && mouseMode !== "touchpad") {
+          cursorX = pos.x;
+          cursorY = pos.y;
           cb.onRemoteInput(session.targetId, {
             kind: "mouse_move",
             norm_x: pos.x,
             norm_y: pos.y,
             display_index: Math.max(0, session.displayIndex - 1),
           });
-          if (touchDragMode) {
+          if (mouseMode === "drag") {
             cb.onRemoteInput(session.targetId, {
               kind: "mouse_button",
               button: "left",
@@ -346,16 +474,33 @@ export function renderSessionView(
           touchMoved = true;
         }
         const now = performance.now();
-        if (now - lastMoveSent < 28) return;
+        if (now - lastMoveSent < 24) return;
         lastMoveSent = now;
-        const pos = computeNorm(t.clientX, t.clientY);
-        if (pos) {
-          cb.onRemoteInput(session.targetId, {
-            kind: "mouse_move",
-            norm_x: pos.x,
-            norm_y: pos.y,
-            display_index: Math.max(0, session.displayIndex - 1),
-          });
+
+        if (mouseMode === "touchpad") {
+          const rect = streamImg.getBoundingClientRect();
+          if (rect.width > 0 && rect.height > 0) {
+            cursorX = Math.min(1, Math.max(0, cursorX + ((t.clientX - prevTouchX) / rect.width) * 1.4));
+            cursorY = Math.min(1, Math.max(0, cursorY + ((t.clientY - prevTouchY) / rect.height) * 1.4));
+            prevTouchX = t.clientX;
+            prevTouchY = t.clientY;
+            cb.onRemoteInput(session.targetId, {
+              kind: "mouse_move",
+              norm_x: cursorX,
+              norm_y: cursorY,
+              display_index: Math.max(0, session.displayIndex - 1),
+            });
+          }
+        } else {
+          const pos = computeNorm(t.clientX, t.clientY);
+          if (pos) {
+            cb.onRemoteInput(session.targetId, {
+              kind: "mouse_move",
+              norm_x: pos.x,
+              norm_y: pos.y,
+              display_index: Math.max(0, session.displayIndex - 1),
+            });
+          }
         }
       },
       { passive: false }
@@ -366,7 +511,7 @@ export function renderSessionView(
       (e) => {
         if (!session.interactiveInput) return;
         e.preventDefault();
-        if (touchDragMode) {
+        if (mouseMode === "drag") {
           cb.onRemoteInput(session.targetId, {
             kind: "mouse_button",
             button: "left",
