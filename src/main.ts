@@ -20,6 +20,7 @@ import {
   updateAgentRunning,
   updateCaptureStream,
   updateHostPermissions,
+  updateRelayAddr,
   updateUnattendedAccess,
 } from "./api/tauriBridge";
 import { renderHostAgentView } from "./views/hostAgentView";
@@ -353,17 +354,22 @@ async function handleConnect(): Promise<void> {
   }
 
   if (isTauriRuntime() && normalizedId !== "127.0.0.1") {
-    if (!isIpOrHostAddr(normalizedId)) {
-      setFeedback("Vui lòng nhập LAN IP của máy đích (VD: 192.168.1.15) hoặc bấm Scan LAN.");
+    const isIp = isIpOrHostAddr(normalizedId);
+    const hasRelay = Boolean(state.host.relayAddr && state.host.relayAddr.trim().length > 0);
+    if (!isIp && !hasRelay) {
+      setFeedback("Nhập LAN IP (VD: 192.168.1.15) hoặc cấu hình Relay Server trong Settings để dùng mã 9 số qua Internet.");
       return;
     }
     btnConnect.disabled = true;
     btnConnect.textContent = "Connecting...";
-    setFeedback(`Connecting E2EE to ${normalizedId}...`, true);
+    setFeedback(
+      isIp ? `Connecting E2EE to ${normalizedId}...` : `Connecting via Relay to ${rawId}...`,
+      true
+    );
     try {
-      await connectRemotePeer(normalizedId, inputRemotePin.value.trim());
+      await connectRemotePeer(normalizedId, inputRemotePin.value.trim(), !isIp);
       setFeedback("");
-      openSession(rawId, `LAN Peer (${rawId})`, "windows", true);
+      openSession(rawId, isIp ? `LAN Peer (${rawId})` : `Remote PC (${rawId})`, "windows", true);
     } catch (err) {
       setFeedback(String(err));
     } finally {
@@ -541,14 +547,24 @@ inputRemotePin.addEventListener("keydown", (e) => {
 });
 
 document.getElementById("btn-settings")?.addEventListener("click", () => {
+  const relayEl = document.getElementById("setting-relay-addr") as HTMLInputElement | null;
+  if (relayEl) {
+    relayEl.value = state.host.relayAddr || localStorage.getItem("cdarm_relay_addr") || "";
+  }
   settingsModal.classList.remove("hidden");
 });
 document.getElementById("btn-close-settings")?.addEventListener("click", () => {
   settingsModal.classList.add("hidden");
 });
-document.getElementById("btn-save-settings")?.addEventListener("click", () => {
+document.getElementById("btn-save-settings")?.addEventListener("click", async () => {
   const keymapEl = document.getElementById("setting-keymap") as HTMLInputElement | null;
   if (keymapEl) state.smartKeymap = keymapEl.checked;
+  const relayEl = document.getElementById("setting-relay-addr") as HTMLInputElement | null;
+  if (relayEl) {
+    const val = relayEl.value.trim();
+    localStorage.setItem("cdarm_relay_addr", val);
+    state.host = await updateRelayAddr(val, state.host).catch(() => ({ ...state.host, relayAddr: val }));
+  }
   settingsModal.classList.add("hidden");
   setFeedback("Đã lưu cấu hình.", true);
 });
@@ -587,8 +603,12 @@ onFileReceived((info) => {
   setFeedback(`Đã nhận file: ${info.file_name} -> ${info.saved_path}`, true);
 }).catch(() => {});
 fetchHostInfo(state.host)
-  .then((host) => {
+  .then(async (host) => {
     state.host = host;
+    const savedRelay = localStorage.getItem("cdarm_relay_addr");
+    if (savedRelay && savedRelay.trim()) {
+      state.host = await updateRelayAddr(savedRelay.trim(), state.host).catch(() => state.host);
+    }
     render();
     return discoverLanPeers();
   })

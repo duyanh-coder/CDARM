@@ -14,6 +14,7 @@ pub struct HostInfoDto {
     pub id: String,
     pub pin: String,
     pub local_ip: String,
+    pub relay_addr: String,
     pub os: &'static str,
     pub agent_running: bool,
     pub unattended_enabled: bool,
@@ -25,6 +26,7 @@ pub struct HostInfoDto {
 pub struct AppStateInner {
     pub id: String,
     pub pin: String,
+    pub relay_addr: String,
     pub agent_running: bool,
     pub unattended_enabled: bool,
     pub unattended_password_hash: Option<u64>,
@@ -39,6 +41,7 @@ impl AppState {
         Self(Arc::new(Mutex::new(AppStateInner {
             id: generate_device_id(),
             pin: generate_pin(),
+            relay_addr: String::new(),
             agent_running: true,
             unattended_enabled: false,
             unattended_password_hash: None,

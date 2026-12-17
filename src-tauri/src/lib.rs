@@ -20,6 +20,7 @@ fn to_dto(inner: &state::AppStateInner) -> HostInfoDto {
         id: inner.id.clone(),
         pin: inner.pin.clone(),
         local_ip: get_local_lan_ip(),
+        relay_addr: inner.relay_addr.clone(),
         os: current_os(),
         agent_running: inner.agent_running,
         unattended_enabled: inner.unattended_enabled,
@@ -188,18 +189,39 @@ async fn discover_lan_peers(state: State<'_, AppState>) -> Result<Vec<LanPeerInf
 }
 
 #[tauri::command]
+fn set_relay_addr(relay_addr: String, state: State<'_, AppState>) -> Result<HostInfoDto, String> {
+    let mut guard = state.0.lock().map_err(|_| "State lock poisoned".to_string())?;
+    guard.relay_addr = relay_addr.trim().to_string();
+    Ok(to_dto(&guard))
+}
+
+#[tauri::command]
 async fn connect_remote_peer(
     app: AppHandle,
     target_addr: String,
     secret: String,
+    use_relay: Option<bool>,
     state: State<'_, AppState>,
     net_state: State<'_, NetworkState>,
 ) -> Result<(), String> {
-    let caller_id = {
+    let (caller_id, relay_addr) = {
         let guard = state.0.lock().map_err(|_| "State lock poisoned".to_string())?;
-        guard.id.clone()
+        let relay = if use_relay.unwrap_or(false) && !guard.relay_addr.trim().is_empty() {
+            Some(guard.relay_addr.clone())
+        } else {
+            None
+        };
+        (guard.id.clone(), relay)
     };
-    network::connect_remote_peer(app, Arc::clone(&net_state.0), target_addr, caller_id, secret).await
+    network::connect_remote_peer(
+        app,
+        Arc::clone(&net_state.0),
+        target_addr,
+        caller_id,
+        secret,
+        relay_addr,
+    )
+    .await
 }
 
 #[tauri::command]
@@ -296,6 +318,7 @@ pub fn run() {
             stop_capture_stream,
             send_remote_input,
             discover_lan_peers,
+            set_relay_addr,
             connect_remote_peer,
             disconnect_remote_peer,
             respond_incoming_request,

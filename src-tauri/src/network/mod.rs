@@ -270,7 +270,10 @@ pub fn start_host_network(
         }
     });
 
-    // TCP Host Session Listener
+    // TCP Host Session Listener (LAN Direct)
+    let app_tcp = app.clone();
+    let state_tcp = Arc::clone(&app_state);
+    let net_tcp = Arc::clone(&net_state);
     tauri::async_runtime::spawn(async move {
         let Ok(listener) = TcpListener::bind(("0.0.0.0", DEFAULT_SIGNALING_PORT)).await else {
             return;
@@ -279,12 +282,61 @@ pub fn start_host_network(
             let Ok((stream, addr)) = listener.accept().await else {
                 continue;
             };
-            let app_c = app.clone();
-            let state_c = Arc::clone(&app_state);
-            let net_c = Arc::clone(&net_state);
+            let app_c = app_tcp.clone();
+            let state_c = Arc::clone(&state_tcp);
+            let net_c = Arc::clone(&net_tcp);
             tauri::async_runtime::spawn(async move {
                 let _ = handle_incoming_peer(stream, addr, app_c, state_c, net_c).await;
             });
+        }
+    });
+
+    // Relay Host Registration Loop (Internet / Cross-NAT via cdarm-relay)
+    tauri::async_runtime::spawn(async move {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        loop {
+            let (relay_addr, device_id, running) = app_state
+                .lock()
+                .map(|g| (g.relay_addr.trim().to_string(), g.id.replace(' ', ""), g.agent_running))
+                .unwrap_or_default();
+
+            if relay_addr.is_empty() || !running {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                continue;
+            }
+
+            let target = if relay_addr.contains(':') {
+                relay_addr
+            } else {
+                format!("{relay_addr}:21117")
+            };
+
+            if let Ok(Ok(stream)) =
+                tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&target)).await
+            {
+                let reg_msg = serde_json::json!({
+                    "action": "register_host",
+                    "device_id": device_id
+                });
+                let mut reader = BufReader::new(stream);
+                let line_out = format!("{reg_msg}\n");
+                if reader.get_mut().write_all(line_out.as_bytes()).await.is_ok() {
+                    let mut ack_line = String::new();
+                    if reader.read_line(&mut ack_line).await.is_ok() {
+                        let raw_stream = reader.into_inner();
+                        let fallback_addr: SocketAddr = "0.0.0.0:0".parse().unwrap();
+                        let _ = handle_incoming_peer(
+                            raw_stream,
+                            fallback_addr,
+                            app.clone(),
+                            Arc::clone(&app_state),
+                            Arc::clone(&net_state),
+                        )
+                        .await;
+                    }
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(2)).await;
         }
     });
 }
@@ -429,7 +481,7 @@ async fn handle_incoming_peer(
 
             if msg_type == MSG_INPUT_EVENT && allow_input {
                 if let Ok(ev) = serde_json::from_slice::<RemoteInputEvent>(&payload) {
-                    let _ = inject_remote_input(ev);
+                    let _ = tokio::task::spawn_blocking(move || inject_remote_input(ev)).await;
                 }
             } else if msg_type == MSG_CLIPBOARD && allow_clip {
                 if let Ok(text) = String::from_utf8(payload) {
@@ -530,24 +582,56 @@ pub async fn discover_lan_peers(local_id: String) -> Result<Vec<LanPeerInfo>, St
     Ok(peers)
 }
 
-/// Kết nối Client tới một máy Host qua IP/Host:Port và bắt đầu nhận luồng video mã hóa E2EE.
+/// Kết nối Client tới một máy Host qua IP/Host:Port hoặc qua Relay Server (nếu dùng mã 9 số) và bắt đầu nhận luồng video mã hóa E2EE.
 pub async fn connect_remote_peer(
     app: AppHandle,
     net_state: Arc<Mutex<NetworkManagerInner>>,
     target_addr: String,
     caller_id: String,
     secret: String,
+    relay_addr: Option<String>,
 ) -> Result<(), String> {
-    let addr = if target_addr.contains(':') {
-        target_addr
-    } else {
-        format!("{target_addr}:{DEFAULT_SIGNALING_PORT}")
-    };
+    use tokio::io::{AsyncBufReadExt, BufReader};
 
-    let mut stream = tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&addr))
-        .await
-        .map_err(|_| "Connection timed out".to_string())?
-        .map_err(|e| format!("Failed to connect to {addr}: {e}"))?;
+    let mut stream = if let Some(relay) = relay_addr.filter(|r| !r.trim().is_empty()) {
+        let relay_target = if relay.contains(':') {
+            relay
+        } else {
+            format!("{relay}:21117")
+        };
+        let relay_stream = tokio::time::timeout(Duration::from_secs(6), TcpStream::connect(&relay_target))
+            .await
+            .map_err(|_| format!("Relay timeout ({relay_target})"))?
+            .map_err(|e| format!("Failed to connect to Relay {relay_target}: {e}"))?;
+
+        let req = serde_json::json!({
+            "action": "connect_to_host",
+            "target_id": target_addr.replace(' ', "")
+        });
+        let mut reader = BufReader::new(relay_stream);
+        reader
+            .get_mut()
+            .write_all(format!("{req}\n").as_bytes())
+            .await
+            .map_err(|e| e.to_string())?;
+        let mut ack = String::new();
+        reader.read_line(&mut ack).await.map_err(|e| e.to_string())?;
+        let ack_val: serde_json::Value = serde_json::from_str(ack.trim()).map_err(|e| e.to_string())?;
+        if !ack_val["ok"].as_bool().unwrap_or(false) {
+            return Err(ack_val["message"].as_str().unwrap_or("Relay rejected").to_string());
+        }
+        reader.into_inner()
+    } else {
+        let addr = if target_addr.contains(':') {
+            target_addr
+        } else {
+            format!("{target_addr}:{DEFAULT_SIGNALING_PORT}")
+        };
+        tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&addr))
+            .await
+            .map_err(|_| "Connection timed out".to_string())?
+            .map_err(|e| format!("Failed to connect to {addr}: {e}"))?
+    };
 
     let challenge: AuthChallenge = read_plain_msg(&mut stream).await?;
     write_plain_msg(
@@ -569,7 +653,7 @@ pub async fn connect_remote_peer(
     let session_key = derive_session_key(&secret, &challenge.nonce);
     let (mut reader, mut writer) = stream.into_split();
 
-    let (out_tx, mut out_rx) = mpsc::channel::<OutboundPacket>(64);
+    let (out_tx, mut out_rx) = mpsc::channel::<OutboundPacket>(128);
     let (disc_tx, mut disc_rx) = oneshot::channel::<()>();
 
     {
@@ -578,11 +662,10 @@ pub async fn connect_remote_peer(
         net.client_disconnect_tx = Some(disc_tx);
     }
 
+    // Tách Reader và Writer thành 2 task độc lập để KHÔNG BAO GIỜ bị hủy ngang khi đang đọc frame (fix lỗi chuột chỉ di chuyển 1 lần)
     let net_cleanup = Arc::clone(&net_state);
-    tauri::async_runtime::spawn(async move {
-        let mut seq_in: u64 = 0;
+    let writer_handle = tauri::async_runtime::spawn(async move {
         let mut seq_out: u64 = 0;
-
         loop {
             tokio::select! {
                 _ = &mut disc_rx => {
@@ -602,23 +685,27 @@ pub async fn connect_remote_peer(
                         seq_out += 1;
                     }
                 }
-                frame_res = read_encrypted_frame(&mut reader, &session_key, seq_in, 1) => {
-                    match frame_res {
-                        Ok((MSG_VIDEO_FRAME, payload)) => {
-                            seq_in += 1;
-                            if let Ok(video) = serde_json::from_slice::<VideoFramePayload>(&payload) {
-                                let _ = app.emit("cdarm://video-frame", video);
-                            }
-                        }
-                        Ok((MSG_PING, _)) => {
-                            seq_in += 1;
-                        }
-                        _ => break,
-                    }
-                }
             }
         }
+    });
 
+    tauri::async_runtime::spawn(async move {
+        let mut seq_in: u64 = 0;
+        loop {
+            match read_encrypted_frame(&mut reader, &session_key, seq_in, 1).await {
+                Ok((MSG_VIDEO_FRAME, payload)) => {
+                    seq_in += 1;
+                    if let Ok(video) = serde_json::from_slice::<VideoFramePayload>(&payload) {
+                        let _ = app.emit("cdarm://video-frame", video);
+                    }
+                }
+                Ok((MSG_PING, _)) => {
+                    seq_in += 1;
+                }
+                _ => break,
+            }
+        }
+        writer_handle.abort();
         let mut net = net_cleanup.lock().await;
         net.client_outbound_tx = None;
         net.client_disconnect_tx = None;

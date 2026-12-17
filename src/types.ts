@@ -15,6 +15,7 @@ export interface HostState {
   id: string;
   pin: string;
   localIp?: string;
+  relayAddr?: string;
   agentRunning: boolean;
   unattendedEnabled: boolean;
   unattendedPasswordSet: boolean;

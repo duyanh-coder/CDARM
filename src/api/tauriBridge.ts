@@ -22,6 +22,7 @@ interface HostInfoDto {
   id: string;
   pin: string;
   local_ip?: string;
+  relay_addr?: string;
   os: string;
   agent_running: boolean;
   unattended_enabled: boolean;
@@ -47,6 +48,7 @@ function mapDtoToHostState(dto: HostInfoDto): HostState {
     id: dto.id,
     pin: dto.pin,
     localIp: dto.local_ip,
+    relayAddr: dto.relay_addr,
     agentRunning: dto.agent_running,
     unattendedEnabled: dto.unattended_enabled,
     unattendedPasswordSet: dto.unattended_password_set,
@@ -183,9 +185,21 @@ export async function discoverLanPeers(): Promise<LanPeerInfo[]> {
   return invoke<LanPeerInfo[]>("discover_lan_peers");
 }
 
-export async function connectRemotePeer(targetAddr: string, secret: string): Promise<void> {
+export async function updateRelayAddr(relayAddr: string, current: HostState): Promise<HostState> {
+  if (!isTauriRuntime()) {
+    return { ...current, relayAddr };
+  }
+  const dto = await invoke<HostInfoDto>("set_relay_addr", { relayAddr });
+  return mapDtoToHostState(dto);
+}
+
+export async function connectRemotePeer(
+  targetAddr: string,
+  secret: string,
+  useRelay = false
+): Promise<void> {
   if (!isTauriRuntime()) return;
-  await invoke("connect_remote_peer", { targetAddr, secret });
+  await invoke("connect_remote_peer", { targetAddr, secret, useRelay });
 }
 
 export async function disconnectRemotePeer(): Promise<void> {
