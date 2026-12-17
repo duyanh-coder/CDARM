@@ -21,18 +21,22 @@
           <span class="brand-name">CDARM</span>
         </div>
 
-        <!-- Tab bar giống AnyDesk: Desk chính, Host Agent ngầm, và các tab Session -->
+        <!-- Tab bar giống AnyDesk: Desk chính, Setting (Host Agent), và các tab Session -->
         <nav class="mode-tabs" aria-label="Workspace Tabs">
-          <button type="button" class="tab-btn active" data-tab="client" data-testid="tab-client">
+          <button type="button" class="tab-btn active" data-tab="client" data-testid="tab-client" id="tab-client-btn">
             Remote Desk
           </button>
-          <button type="button" class="tab-btn" data-tab="host" data-testid="tab-host-agent">
-            Host Agent (Ngầm)
+          <button type="button" class="tab-btn" data-tab="host" data-testid="tab-host-agent" id="tab-host-btn">
+            ⚙ Setting
           </button>
           <div id="session-tabs-container" class="session-tabs-container"></div>
         </nav>
 
         <div class="topbar-right">
+          <select id="lang-select" class="icon-btn" aria-label="Language" title="Language">
+            <option value="vi">🇻🇳 Tiếng Việt</option>
+            <option value="en">🇺🇸 English</option>
+          </select>
           <span class="status-pill ready" data-testid="connection-status">
             <span class="status-dot"></span>
             <span id="connection-status-text">Ready</span>
@@ -45,7 +49,7 @@
             title="Settings"
             aria-label="Settings"
           >
-            ⚙ Settings
+            ⚙ Options
           </button>
         </div>
       </header>
@@ -76,7 +80,7 @@
         <div style="display: flex; align-items: center; gap: 14px; margin-top: 6px; flex-wrap: wrap;">
           <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-muted); cursor: pointer;">
             <input type="checkbox" id="chk-remember-conn" checked />
-            Save Address & PIN/Password
+            <span id="lbl-remember-conn">Lưu Địa chỉ & PIN/Mật khẩu</span>
           </label>
           <div id="connect-feedback" class="connect-feedback" style="margin-top: 0;" role="status" aria-live="polite"></div>
         </div>
@@ -95,29 +99,38 @@
           <div class="modal-body">
             <div class="setting-row">
               <div>
-                <strong>Relay Server (Internet / Khác mạng)</strong>
-                <p class="muted">Địa chỉ server `cdarm-relay` để remote bằng mã 9 số qua Internet</p>
+                <strong id="lbl-setting-lang">Ngôn ngữ giao diện</strong>
+              </div>
+              <select id="setting-lang" class="input-sm">
+                <option value="vi">Tiếng Việt</option>
+                <option value="en">English</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div>
+                <strong id="lbl-setting-relay">Relay Server (Internet / Khác mạng)</strong>
+                <p class="muted" id="lbl-setting-relay-desc">Địa chỉ server `cdarm-relay` để remote bằng mã 9 số qua Internet</p>
               </div>
               <input type="text" id="setting-relay-addr" placeholder="VD: 103.x.x.x:21117" class="input-sm" />
             </div>
             <div class="setting-row">
               <div>
-                <strong>Default Listening Port (LAN / Direct)</strong>
-                <p class="muted">Cổng TCP/UDP dùng cho kết nối trực tiếp nội bộ</p>
+                <strong id="lbl-setting-port">Default Listening Port (LAN / Direct)</strong>
+                <p class="muted" id="lbl-setting-port-desc">Cổng TCP/UDP dùng cho kết nối trực tiếp nội bộ</p>
               </div>
               <input type="number" id="setting-port" value="21115" class="input-sm" />
             </div>
             <div class="setting-row">
               <div>
-                <strong>Smart OS Keymap (Ctrl ↔ Cmd)</strong>
-                <p class="muted">Tự động ánh xạ phím tắt khi điều khiển chéo Windows & macOS</p>
+                <strong id="lbl-setting-keymap">Smart OS Keymap (Ctrl ↔ Cmd)</strong>
+                <p class="muted" id="lbl-setting-keymap-desc">Tự động ánh xạ phím tắt khi điều khiển chéo Windows & macOS</p>
               </div>
               <input type="checkbox" id="setting-keymap" checked />
             </div>
             <div class="setting-row">
               <div>
-                <strong>Video Quality Preset</strong>
-                <p class="muted">Cân bằng độ nét và độ trễ khi làm việc từ xa</p>
+                <strong id="lbl-setting-quality">Video Quality Preset</strong>
+                <p class="muted" id="lbl-setting-quality-desc">Cân bằng độ nét và độ trễ khi làm việc từ xa</p>
               </div>
               <select id="setting-quality" class="input-sm">
                 <option value="auto" selected>Auto (Adaptive)</option>

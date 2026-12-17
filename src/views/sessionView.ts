@@ -1,5 +1,6 @@
 import { ActiveSession, QualityPreset } from "../types";
 import { RemoteInputPayload } from "../api/tauriBridge";
+import { Lang, t } from "../i18n";
 
 export interface SessionViewCallbacks {
   onDisconnect: (targetId: string) => void;
@@ -23,6 +24,7 @@ export function renderSessionView(
   session: ActiveSession,
   displayCount: number,
   smartKeymap: boolean,
+  lang: Lang,
   cb: SessionViewCallbacks
 ): void {
   let keysBarOpen = false;
@@ -45,19 +47,19 @@ export function renderSessionView(
 
         <div class="toolbar-group">
           <button type="button" class="toolbar-btn" id="btn-fullscreen" data-testid="btn-fullscreen">
-            ⛶ Fullscreen
+            ${t(lang, "btnFullscreen")}
           </button>
           <button type="button" class="toolbar-btn" id="btn-toggle-cursor" data-testid="btn-toggle-cursor">
-            🖱 Cursor: ON
+            ${t(lang, "btnCursorOn")}
           </button>
           <button type="button" class="toolbar-btn" id="btn-zoom-out" title="Zoom Out">-</button>
           <button type="button" class="toolbar-btn" id="btn-zoom-reset" title="Reset Zoom">100%</button>
           <button type="button" class="toolbar-btn" id="btn-zoom-in" title="Zoom In">+</button>
           <button type="button" class="toolbar-btn" id="btn-toggle-keys" data-testid="btn-toggle-keys">
-            ⌨ Keys
+            ${t(lang, "btnKeys")}
           </button>
           <button type="button" class="toolbar-btn" id="btn-toggle-input" data-testid="btn-toggle-input">
-            Input: ${session.interactiveInput ? "Interactive" : "View Only"}
+            ${session.interactiveInput ? t(lang, "btnInputInteractive") : t(lang, "btnInputViewOnly")}
           </button>
           <button type="button" class="toolbar-btn" id="btn-display">
             Display (${session.displayIndex}/${Math.max(1, displayCount)})
@@ -66,7 +68,7 @@ export function renderSessionView(
             Clipboard: ${session.clipboardSync ? "ON" : "OFF"}
           </button>
           <label class="toolbar-btn" style="cursor: pointer;">
-            Send File
+            ${t(lang, "btnSendFile")}
             <input type="file" id="input-send-file" style="display: none;" />
           </label>
           <select id="select-quality" class="toolbar-btn" aria-label="Quality">
@@ -80,7 +82,7 @@ export function renderSessionView(
             id="btn-disconnect"
             data-testid="btn-disconnect"
           >
-            Disconnect
+            ${t(lang, "btnDisconnect")}
           </button>
         </div>
       </div>
@@ -120,13 +122,13 @@ export function renderSessionView(
             type="text"
             id="virtual-kbd-input"
             class="virtual-kbd-input"
-            placeholder="Bàn phím Android: gõ chữ rồi bấm Send (hoặc Enter)..."
+            placeholder="${t(lang, "kbdPlaceholder")}"
             autocomplete="off"
           />
           <button type="button" class="btn-primary" id="btn-send-text" style="padding: 5px 12px; font-size: 12px;">
-            Send
+            ${t(lang, "btnSend")}
           </button>
-          <button type="button" class="toolbar-btn" id="btn-hide-keys">Hide</button>
+          <button type="button" class="toolbar-btn" id="btn-hide-keys">${t(lang, "btnHide")}</button>
         </div>
       </div>
 
@@ -139,7 +141,11 @@ export function renderSessionView(
             draggable="false"
             style="width: 100%; height: 100%; object-fit: contain; border-radius: 6px; user-select: none;"
           />
-          <div id="remote-cursor-dot" class="remote-cursor-dot hidden" aria-hidden="true"></div>
+          <div id="remote-cursor-dot" class="remote-cursor-dot hidden" aria-hidden="true">
+            <svg width="20" height="24" viewBox="0 0 20 24" fill="none">
+              <path d="M2 2L2 19L6.5 14.5L9.8 21.5L12.6 20.2L9.3 13.2L15.5 13.2L2 2Z" fill="#ffffff" stroke="#111827" stroke-width="1.8" stroke-linejoin="round" />
+            </svg>
+          </div>
           <div id="simulated-screen-box" class="simulated-screen">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="font-size: 12px; color: #94a3b8;">
@@ -158,13 +164,13 @@ export function renderSessionView(
       <!-- Nút Menu Nổi kiểu AnyDesk bên cạnh màn hình -->
       <div class="floating-fab-container" data-testid="floating-fab-container">
         <div id="floating-fab-menu" class="floating-fab-menu hidden">
-          <div class="fab-section-title">Screen & Keyboard</div>
+          <div class="fab-section-title">${t(lang, "fabScreenKbd")}</div>
           <button type="button" class="fab-item-btn" id="fab-fullscreen">
-            <span>⛶ Fullscreen</span>
+            <span>${t(lang, "btnFullscreen")}</span>
             <span id="fab-fs-state">OFF</span>
           </button>
           <button type="button" class="fab-item-btn" id="fab-cursor">
-            <span>🖱 Show Cursor</span>
+            <span>${t(lang, "btnCursorOn")}</span>
             <span id="fab-cursor-state">ON</span>
           </button>
           <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px;">
@@ -173,29 +179,29 @@ export function renderSessionView(
             <button type="button" class="toolbar-btn" id="fab-zoom-in">Zoom +</button>
           </div>
           <button type="button" class="fab-item-btn" id="fab-keyboard">
-            <span>⌨ Android Keyboard</span>
+            <span>${t(lang, "fabAndroidKbd")}</span>
             <span>Open</span>
           </button>
 
-          <div class="fab-section-title">Mouse Mode (Loại chuột)</div>
+          <div class="fab-section-title">${t(lang, "fabMouseMode")}</div>
           <button type="button" class="fab-item-btn active" data-mouse-mode="touchpad">
-            <span>🖱 Touchpad (Move / Tap)</span>
+            <span>${t(lang, "fabTouchpad")}</span>
             <span>✓</span>
           </button>
           <button type="button" class="fab-item-btn" data-mouse-mode="direct">
-            <span>👆 Direct Touch (Tap)</span>
+            <span>${t(lang, "fabDirect")}</span>
             <span></span>
           </button>
           <button type="button" class="fab-item-btn" data-mouse-mode="drag">
-            <span>✊ Drag Mode (Kéo thả)</span>
+            <span>${t(lang, "fabDrag")}</span>
             <span></span>
           </button>
           <button type="button" class="fab-item-btn" id="fab-right-click">
-            <span>🖱 Right Click</span>
+            <span>${t(lang, "fabRightClick")}</span>
             <span>Tap</span>
           </button>
 
-          <div class="fab-section-title">Function Keys (Phím nhanh)</div>
+          <div class="fab-section-title">${t(lang, "fabQuickKeys")}</div>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px;">
             <button type="button" class="toolbar-btn" data-send-key="Escape">Esc</button>
             <button type="button" class="toolbar-btn" data-send-key="Meta">Win/Cmd</button>
@@ -206,7 +212,7 @@ export function renderSessionView(
           </div>
 
           <button type="button" class="fab-item-btn danger" id="fab-disconnect" style="margin-top: 6px;">
-            <span>✖ Disconnect</span>
+            <span>✖ ${t(lang, "btnDisconnect")}</span>
             <span>Exit</span>
           </button>
         </div>
@@ -249,7 +255,7 @@ export function renderSessionView(
     showCursor = !showCursor;
     const btn = container.querySelector("#btn-toggle-cursor");
     const fabState = container.querySelector("#fab-cursor-state");
-    if (btn) btn.textContent = showCursor ? "🖱 Cursor: ON" : "🖱 Cursor: OFF";
+    if (btn) btn.textContent = showCursor ? t(lang, "btnCursorOn") : t(lang, "btnCursorOff");
     if (fabState) fabState.textContent = showCursor ? "ON" : "OFF";
     if (cursorDotEl) {
       cursorDotEl.classList.toggle("hidden", !showCursor);
@@ -283,7 +289,7 @@ export function renderSessionView(
     wrapper.classList.toggle("is-fullscreen", isFullscreen);
     const fsBtn = container.querySelector("#btn-fullscreen");
     const fabFsState = container.querySelector("#fab-fs-state");
-    if (fsBtn) fsBtn.textContent = isFullscreen ? "✕ Exit Full" : "⛶ Fullscreen";
+    if (fsBtn) fsBtn.textContent = isFullscreen ? t(lang, "btnExitFullscreen") : t(lang, "btnFullscreen");
     if (fabFsState) fabFsState.textContent = isFullscreen ? "ON" : "OFF";
     if (isFullscreen) {
       wrapper.requestFullscreen?.().catch(() => {});

@@ -1,3 +1,4 @@
+import { getSavedLang, Lang, setSavedLang, t } from "./i18n";
 import {
   ActiveSession,
   HostState,
@@ -64,34 +65,43 @@ const state = {
   } as HostState,
   incomingRequest: null as IncomingRequest | null,
   activeHostCaller: null as IncomingRequest | null,
-  peers: (isTauriRuntime()
-    ? []
-    : [
-        {
-          id: "719 204 881",
-          name: "MacBook Pro - Design",
-          os: "macos",
-          online: true,
-          isLan: true,
-          lastSeen: "2 mins ago",
-        },
-        {
-          id: "305 662 194",
-          name: "Office Workstation Win11",
-          os: "windows",
-          online: true,
-          isLan: false,
-          lastSeen: "1 hour ago",
-        },
-        {
-          id: "912 440 508",
-          name: "Home Mini PC",
-          os: "windows",
-          online: false,
-          isLan: false,
-          lastSeen: "Yesterday",
-        },
-      ]) as PeerDevice[],
+  peers: (() => {
+    try {
+      const raw = localStorage.getItem("cdarm_recent_peers");
+      if (raw) return JSON.parse(raw) as PeerDevice[];
+    } catch {
+      // ignore
+    }
+    return (isTauriRuntime()
+      ? []
+      : [
+          {
+            id: "719 204 881",
+            name: "MacBook Pro - Design",
+            os: "macos",
+            online: true,
+            isLan: true,
+            lastSeen: "2 mins ago",
+          },
+          {
+            id: "305 662 194",
+            name: "Office Workstation Win11",
+            os: "windows",
+            online: true,
+            isLan: false,
+            lastSeen: "1 hour ago",
+          },
+          {
+            id: "912 440 508",
+            name: "Home Mini PC",
+            os: "windows",
+            online: false,
+            isLan: false,
+            lastSeen: "Yesterday",
+          },
+        ]) as PeerDevice[];
+  })(),
+  lang: getSavedLang() as Lang,
   savedAccounts: (() => {
     try {
       const raw = localStorage.getItem("cdarm_saved_accounts");
@@ -111,8 +121,49 @@ const inputRemoteId = document.getElementById("input-remote-id") as HTMLInputEle
 const inputRemotePin = document.getElementById("input-remote-pin") as HTMLInputElement;
 const btnConnect = document.getElementById("btn-connect") as HTMLButtonElement;
 const chkRememberConn = document.getElementById("chk-remember-conn") as HTMLInputElement | null;
+const langSelect = document.getElementById("lang-select") as HTMLSelectElement | null;
 const connectFeedback = document.getElementById("connect-feedback") as HTMLElement;
 const settingsModal = document.getElementById("settings-modal") as HTMLElement;
+
+function applyStaticTranslations(): void {
+  const l = state.lang;
+  const setTxt = (id: string, text: string) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  };
+  setTxt("tab-client-btn", t(l, "tabRemoteDesk"));
+  setTxt("tab-host-btn", t(l, "tabSettingHost"));
+  setTxt("btn-settings", t(l, "btnOptions"));
+  setTxt("lbl-remember-conn", t(l, "saveAddressPin"));
+  setTxt("settings-title", t(l, "settingsTitle"));
+  setTxt("lbl-setting-lang", t(l, "settingLang"));
+  setTxt("lbl-setting-relay", t(l, "settingRelay"));
+  setTxt("lbl-setting-relay-desc", t(l, "settingRelayDesc"));
+  setTxt("lbl-setting-port", t(l, "settingPort"));
+  setTxt("lbl-setting-port-desc", t(l, "settingPortDesc"));
+  setTxt("lbl-setting-keymap", t(l, "settingKeymap"));
+  setTxt("lbl-setting-keymap-desc", t(l, "settingKeymapDesc"));
+  setTxt("lbl-setting-quality", t(l, "settingQuality"));
+  setTxt("lbl-setting-quality-desc", t(l, "settingQualityDesc"));
+  setTxt("btn-save-settings", t(l, "btnSave"));
+  if (!btnConnect.disabled) btnConnect.textContent = t(l, "btnConnect");
+  inputRemoteId.placeholder = t(l, "placeholderRemoteId");
+  inputRemotePin.placeholder = t(l, "placeholderRemotePin");
+  if (langSelect) langSelect.value = l;
+}
+
+function saveRecentPeer(id: string, name: string, os: OsType): void {
+  const entry: PeerDevice = {
+    id,
+    name,
+    os,
+    online: true,
+    isLan: isIpOrHostAddr(id),
+    lastSeen: new Date().toLocaleTimeString(),
+  };
+  state.peers = [entry, ...state.peers.filter((p) => p.id !== id)].slice(0, 12);
+  localStorage.setItem("cdarm_recent_peers", JSON.stringify(state.peers));
+}
 
 function setFeedback(msg: string, isInfo = false): void {
   connectFeedback.textContent = msg;
@@ -152,7 +203,7 @@ function renderClientView(): void {
       <!-- This Desk Card (giống AnyDesk) -->
       <aside class="card">
         <div class="card-title">
-          <span>This Desk</span>
+          <span>${t(state.lang, "thisDesk")}</span>
           <span
             class="agent-badge ${state.host.agentRunning ? "" : "stopped"}"
             data-testid="host-agent-status"
@@ -160,51 +211,51 @@ function renderClientView(): void {
             ${state.host.agentRunning ? "Running" : "Stopped"}
           </span>
         </div>
-        <p class="muted">Your ID (chia sẻ mã này để người khác kết nối)</p>
+        <p class="muted">${t(state.lang, "yourIdDesc")}</p>
         <div class="this-desk-id" data-testid="host-id-value">${state.host.id}</div>
         ${
           state.host.localIp
             ? `<p class="muted" style="margin: -6px 0 10px 0;">
-                 LAN IP (dùng kết nối nội bộ): <strong style="font-family: var(--font-mono); color: var(--text-main);" data-testid="host-lan-ip">${state.host.localIp}</strong>
+                 ${t(state.lang, "lanIpLabel")} <strong style="font-family: var(--font-mono); color: var(--text-main);" data-testid="host-lan-ip">${state.host.localIp}</strong>
                </p>`
             : ""
         }
 
         <div class="pin-box">
           <div>
-            <span class="muted">One-time PIN</span><br />
+            <span class="muted">${t(state.lang, "oneTimePin")}</span><br />
             <span class="pin-value" data-testid="host-pin-value">${state.host.pin}</span>
           </div>
           <button type="button" class="btn-secondary" id="btn-refresh-pin" data-testid="btn-refresh-pin">
-            Refresh PIN
+            ${t(state.lang, "btnRefreshPin")}
           </button>
         </div>
 
         <div class="btn-row">
-          <button type="button" class="btn-secondary" id="btn-copy-id">Copy ID</button>
-          <button type="button" class="btn-secondary" id="btn-open-host-tab">Host Agent</button>
+          <button type="button" class="btn-secondary" id="btn-copy-id">${t(state.lang, "btnCopyId")}</button>
+          <button type="button" class="btn-secondary" id="btn-open-host-tab">${t(state.lang, "btnOpenSetting")}</button>
         </div>
       </aside>
 
       <!-- Recent, Saved Accounts & LAN Devices -->
       <section class="card">
         <div class="card-title">
-          <span>Saved Accounts (Kết nối nhanh 1 chạm)</span>
+          <span>${t(state.lang, "savedAccounts")}</span>
           <button type="button" class="btn-secondary" id="btn-toggle-save-form" style="padding: 4px 8px; font-size: 11.5px;">
-            + Save Account
+            ${t(state.lang, "btnAddAccount")}
           </button>
         </div>
 
         <div id="saved-account-form" class="saved-account-form hidden">
-          <input type="text" id="acc-alias" placeholder="Tên máy (VD: PC Văn Phòng)" />
-          <input type="text" id="acc-address" placeholder="LAN IP hoặc Mã 9 số" />
-          <input type="password" id="acc-secret" placeholder="PIN / Mật khẩu cố định" />
+          <input type="text" id="acc-alias" placeholder="${t(state.lang, "placeholderAlias")}" />
+          <input type="text" id="acc-address" placeholder="${t(state.lang, "placeholderAddr")}" />
+          <input type="password" id="acc-secret" placeholder="${t(state.lang, "placeholderSecret")}" />
           <select id="acc-os">
             <option value="windows">Windows</option>
             <option value="macos">macOS</option>
           </select>
           <button type="button" class="btn-primary" id="btn-save-account" style="padding: 6px 12px; font-size: 12px;">
-            Save
+            ${t(state.lang, "btnSave")}
           </button>
         </div>
 
@@ -227,7 +278,7 @@ function renderClientView(): void {
                         style="padding: 5px 10px; font-size: 12px;"
                         data-connect-saved="${acc.id}"
                       >
-                        1-Click Connect
+                        ${t(state.lang, "btnOneClickConnect")}
                       </button>
                       <button
                         type="button"
@@ -235,62 +286,66 @@ function renderClientView(): void {
                         style="padding: 5px 8px; font-size: 12px;"
                         data-delete-saved="${acc.id}"
                       >
-                        Delete
+                        ${t(state.lang, "btnDelete")}
                       </button>
                     </div>
                   </article>
                 `
                   )
                   .join("")
-              : `<p class="muted">Chưa có thiết bị cố định nào. Bấm <strong>+ Save Account</strong> để lưu máy hay dùng.</p>`
+              : `<p class="muted">${t(state.lang, "noSavedAccounts")}</p>`
           }
         </div>
 
         <div class="card-title">
-          <span>Recent Sessions & Discovered Devices</span>
+          <span>${t(state.lang, "recentTitle")}</span>
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span class="muted">${state.peers.filter((p) => p.online).length} online</span>
+            <span class="muted">${state.peers.filter((p) => p.online).length} ${t(state.lang, "onlineCount")}</span>
             <button type="button" class="btn-secondary" id="btn-scan-lan" style="padding: 4px 8px; font-size: 11.5px;">
-              Scan LAN
+              ${t(state.lang, "btnScanLan")}
             </button>
           </div>
         </div>
 
         <div class="peer-grid">
-          ${state.peers
-            .map(
-              (peer) => `
-            <article class="peer-card">
-              <div class="peer-header">
-                <span class="peer-name" title="${peer.name}">${peer.name}</span>
-                <span class="os-tag">${peer.os === "macos" ? "macOS" : "Windows"}</span>
-              </div>
-              <div class="peer-id">${peer.id}</div>
-              <div class="muted">
-                ${peer.online ? "● Online" : "○ Offline"} ${peer.isLan ? "· LAN" : ""} · ${peer.lastSeen}
-              </div>
-              <div class="peer-actions">
-                <button
-                  type="button"
-                  class="btn-primary"
-                  style="padding: 5px 10px; font-size: 12px;"
-                  data-connect-peer="${peer.id}"
-                >
-                  Connect
-                </button>
-                <button
-                  type="button"
-                  class="btn-secondary"
-                  style="padding: 5px 8px; font-size: 12px;"
-                  data-fill-peer="${peer.id}"
-                >
-                  Fill ID
-                </button>
-              </div>
-            </article>
-          `
-            )
-            .join("")}
+          ${
+            state.peers.length > 0
+              ? state.peers
+                  .map(
+                    (peer) => `
+                  <article class="peer-card">
+                    <div class="peer-header">
+                      <span class="peer-name" title="${peer.name}">${peer.name}</span>
+                      <span class="os-tag">${peer.os === "macos" ? "macOS" : "Windows"}</span>
+                    </div>
+                    <div class="peer-id">${peer.id}</div>
+                    <div class="muted">
+                      ${peer.online ? "● Online" : "○ Offline"} ${peer.isLan ? "· LAN" : ""} · ${peer.lastSeen}
+                    </div>
+                    <div class="peer-actions">
+                      <button
+                        type="button"
+                        class="btn-primary"
+                        style="padding: 5px 10px; font-size: 12px;"
+                        data-connect-peer="${peer.id}"
+                      >
+                        ${t(state.lang, "btnConnect")}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-secondary"
+                        style="padding: 5px 8px; font-size: 12px;"
+                        data-fill-peer="${peer.id}"
+                      >
+                        ${t(state.lang, "btnFillId")}
+                      </button>
+                    </div>
+                  </article>
+                `
+                  )
+                  .join("")
+              : `<p class="muted">${t(state.lang, "noRecentPeers")}</p>`
+          }
         </div>
       </section>
     </div>
@@ -422,6 +477,7 @@ function openSession(
       startedAt: Date.now(),
     });
   }
+  saveRecentPeer(targetId, targetName, targetOs);
   state.activeTab = `session:${targetId}`;
   document.title = `CDARM - Remote Session [${targetId}]`;
   render();
@@ -540,6 +596,7 @@ function render(): void {
       state.host,
       state.incomingRequest,
       state.activeHostCaller,
+      state.lang,
       {
         onToggleAgent: async () => {
           state.host = await updateAgentRunning(!state.host.agentRunning, state.host);
@@ -607,7 +664,7 @@ function render(): void {
       return;
     }
 
-    renderSessionView(mainContent, session, state.displayCount, state.smartKeymap, {
+    renderSessionView(mainContent, session, state.displayCount, state.smartKeymap, state.lang, {
       onDisconnect: (id) => {
         stopCaptureStream().catch(() => {});
         disconnectRemotePeer().catch(() => {});
@@ -691,12 +748,22 @@ document.getElementById("btn-settings")?.addEventListener("click", () => {
   if (relayEl) {
     relayEl.value = state.host.relayAddr || localStorage.getItem("cdarm_relay_addr") || "";
   }
+  const settingLangEl = document.getElementById("setting-lang") as HTMLSelectElement | null;
+  if (settingLangEl) {
+    settingLangEl.value = state.lang;
+  }
   settingsModal.classList.remove("hidden");
 });
 document.getElementById("btn-close-settings")?.addEventListener("click", () => {
   settingsModal.classList.add("hidden");
 });
 document.getElementById("btn-save-settings")?.addEventListener("click", async () => {
+  const settingLangEl = document.getElementById("setting-lang") as HTMLSelectElement | null;
+  if (settingLangEl) {
+    state.lang = (settingLangEl.value === "en" ? "en" : "vi") as Lang;
+    setSavedLang(state.lang);
+    applyStaticTranslations();
+  }
   const keymapEl = document.getElementById("setting-keymap") as HTMLInputElement | null;
   if (keymapEl) state.smartKeymap = keymapEl.checked;
   const relayEl = document.getElementById("setting-relay-addr") as HTMLInputElement | null;
@@ -706,8 +773,18 @@ document.getElementById("btn-save-settings")?.addEventListener("click", async ()
     state.host = await updateRelayAddr(val, state.host).catch(() => ({ ...state.host, relayAddr: val }));
   }
   settingsModal.classList.add("hidden");
-  setFeedback("Đã lưu cấu hình.", true);
+  setFeedback(t(state.lang, "msgConfigSaved"), true);
+  render();
 });
+
+langSelect?.addEventListener("change", () => {
+  state.lang = (langSelect.value === "en" ? "en" : "vi") as Lang;
+  setSavedLang(state.lang);
+  applyStaticTranslations();
+  render();
+});
+
+applyStaticTranslations();
 
 render();
 onVideoFrame((frame) => {

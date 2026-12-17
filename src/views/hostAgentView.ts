@@ -1,4 +1,5 @@
 import { HostState, IncomingRequest } from "../types";
+import { Lang, t } from "../i18n";
 
 export interface HostViewCallbacks {
   onToggleAgent: () => void;
@@ -18,14 +19,14 @@ export function renderHostAgentView(
   host: HostState,
   incoming: IncomingRequest | null,
   activeCaller: IncomingRequest | null,
+  lang: Lang,
   cb: HostViewCallbacks
 ): void {
   container.innerHTML = `
     <div class="host-layout">
-      <!-- Cột trái: Trạng thái dịch vụ chạy ngầm & Unattended Access -->
       <section class="card">
         <div class="card-title">
-          <span>Background Host Agent (Tray / Service)</span>
+          <span>${t(lang, "hostAgentTitle")}</span>
           <span
             class="agent-badge ${host.agentRunning ? "" : "stopped"}"
             data-testid="host-agent-status"
@@ -33,26 +34,24 @@ export function renderHostAgentView(
             ${host.agentRunning ? "Running" : "Stopped"}
           </span>
         </div>
-        <p class="muted">
-          Bản chạy ngầm trên máy được điều khiển (Windows System Tray / macOS Menu Bar).
-        </p>
+        <p class="muted">${t(lang, "hostAgentDesc")}</p>
 
         <div class="this-desk-id">${host.id}</div>
 
         <div class="pin-box">
           <div>
-            <span class="muted">One-time PIN</span><br />
+            <span class="muted">${t(lang, "oneTimePin")}</span><br />
             <span class="pin-value">${host.pin}</span>
           </div>
-          <button type="button" class="btn-secondary" id="host-refresh-pin">Refresh PIN</button>
+          <button type="button" class="btn-secondary" id="host-refresh-pin">${t(lang, "btnRefreshPin")}</button>
         </div>
 
         <div class="btn-row" style="margin-bottom: 16px;">
           <button type="button" class="btn-secondary" id="btn-toggle-agent">
-            ${host.agentRunning ? "Pause Background Agent" : "Start Background Agent"}
+            ${host.agentRunning ? t(lang, "btnPauseAgent") : t(lang, "btnStartAgent")}
           </button>
           <button type="button" class="btn-secondary" id="btn-sim-incoming">
-            Simulate Incoming Request
+            ${t(lang, "btnSimIncoming")}
           </button>
         </div>
 
@@ -60,8 +59,8 @@ export function renderHostAgentView(
 
         <div class="setting-row" style="margin-bottom: 10px;">
           <div>
-            <strong>Unattended Access</strong>
-            <p class="muted">Cho phép tự kết nối bằng mật khẩu cố định khi vắng mặt</p>
+            <strong>${t(lang, "unattendedTitle")}</strong>
+            <p class="muted">${t(lang, "unattendedDesc")}</p>
           </div>
           <input
             type="checkbox"
@@ -75,7 +74,7 @@ export function renderHostAgentView(
           <input
             type="password"
             id="input-unattended-pass"
-            placeholder="${host.unattendedPasswordSet ? "•••••••• (Password saved)" : "Set fixed password"}"
+            placeholder="${host.unattendedPasswordSet ? "••••••••" : t(lang, "placeholderSecret")}"
             ${host.unattendedEnabled ? "" : "disabled"}
           />
           <button
@@ -84,14 +83,14 @@ export function renderHostAgentView(
             id="btn-save-unattended"
             ${host.unattendedEnabled ? "" : "disabled"}
           >
-            Save Pass
+            ${t(lang, "btnSave")}
           </button>
         </div>
 
         <div class="setting-row" style="margin-bottom: 10px;">
           <div>
-            <strong>Auto-Accept Connections</strong>
-            <p class="muted">Tự động chấp nhận kết nối khi đúng PIN (không cần bấm Accept)</p>
+            <strong>${t(lang, "autoAcceptTitle")}</strong>
+            <p class="muted">${t(lang, "autoAcceptDesc")}</p>
           </div>
           <input
             type="checkbox"
@@ -103,68 +102,63 @@ export function renderHostAgentView(
 
         <div class="setting-row">
           <div>
-            <strong>Start with OS</strong>
-            <p class="muted">Tự khởi chạy ngầm cùng Windows / macOS</p>
+            <strong>${t(lang, "startWithOsTitle")}</strong>
+            <p class="muted">${t(lang, "startWithOsDesc")}</p>
           </div>
           <input type="checkbox" id="toggle-autostart" ${host.autoStart ? "checked" : ""} />
         </div>
       </section>
 
-      <!-- Cột phải: Cửa sổ Accept Connection giống AnyDesk & Active HUD -->
       <section style="display: flex; flex-direction: column; gap: 16px;">
         <div class="incoming-popup">
           <div class="card-title">
-            <span>Incoming Connection Window</span>
+            <span>${t(lang, "incomingTitle")}</span>
             <span class="os-tag">${incoming ? incoming.callerOs.toUpperCase() : "IDLE"}</span>
           </div>
 
           ${
             incoming
               ? `
-                <p><strong>${incoming.callerName}</strong> (<span style="font-family: var(--font-mono);">${incoming.callerId}</span>) muốn kết nối vào máy này.</p>
+                <p><strong>${incoming.callerName}</strong> (<span style="font-family: var(--font-mono);">${incoming.callerId}</span>) ${t(lang, "incomingPrompt")}</p>
                 <div class="perm-list">
                   <label class="perm-item">
                     <input type="checkbox" id="perm-mouse" ${host.permissions.mouseKeyboard ? "checked" : ""} />
-                    Allow Mouse & Keyboard control
+                    ${t(lang, "permMouseKbd")}
                   </label>
                   <label class="perm-item">
                     <input type="checkbox" id="perm-clipboard" ${host.permissions.clipboard ? "checked" : ""} />
-                    Allow Clipboard sync
+                    ${t(lang, "permClipboard")}
                   </label>
                   <label class="perm-item">
                     <input type="checkbox" id="perm-file" ${host.permissions.fileTransfer ? "checked" : ""} />
-                    Allow File Transfer
+                    ${t(lang, "permFile")}
                   </label>
                 </div>
                 <div class="btn-row">
                   <button type="button" class="btn-accept" id="btn-accept-incoming" data-testid="btn-accept-incoming">
-                    Accept
+                    ${t(lang, "btnAccept")}
                   </button>
                   <button type="button" class="btn-secondary" id="btn-reject-incoming" data-testid="btn-reject-incoming">
-                    Dismiss
+                    ${t(lang, "btnDismiss")}
                   </button>
                 </div>
               `
-              : `
-                <p class="muted">
-                  Hiện chưa có yêu cầu kết nối đến. Bấm <strong>Simulate Incoming Request</strong> ở bên trái để xem thử giao diện Accept kiểu AnyDesk.
-                </p>
-              `
+              : `<p class="muted">${t(lang, "incomingIdle")}</p>`
           }
         </div>
 
         <div class="card">
           <div class="card-title">
-            <span>Active Host Session (Mini-HUD)</span>
+            <span>${t(lang, "activeHostTitle")}</span>
             <span class="os-tag">${activeCaller ? "CONNECTED" : "NONE"}</span>
           </div>
           ${
             activeCaller
               ? `
-                <p>Đang bị điều khiển bởi <strong>${activeCaller.callerName}</strong> (${activeCaller.callerId}).</p>
-                <button type="button" class="btn-primary" id="btn-host-end-session">End Remote Control</button>
+                <p><strong>${activeCaller.callerName}</strong> (${activeCaller.callerId})</p>
+                <button type="button" class="btn-primary" id="btn-host-end-session">${t(lang, "btnEndControl")}</button>
               `
-              : `<p class="muted">Không có phiên điều khiển nào đang hoạt động trên máy này.</p>`
+              : `<p class="muted">${t(lang, "activeHostNone")}</p>`
           }
         </div>
       </section>
