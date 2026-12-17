@@ -113,5 +113,6 @@ npm run tauri build
 
 ## Tài liệu liên quan
 
+- [Guide.md](./Guide.md): **Hướng dẫn cài đặt & sử dụng chi tiết** (Windows, macOS, Android, Relay Server, Bore, Cloudflare TCP Tunnel, Tailscale).
 - [PLAN.md](./PLAN.md): Lộ trình thiết kế, các Phase triển khai và tiêu chí nghiệm thu.
 - [AGENT.md](./AGENT.md): Quy chuẩn vận hành và kịch bản kiểm thử tự động bằng **Computer Use**.
