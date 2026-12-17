@@ -21,6 +21,7 @@ fn to_dto(inner: &state::AppStateInner) -> HostInfoDto {
         pin: inner.pin.clone(),
         local_ip: get_local_lan_ip(),
         relay_addr: inner.relay_addr.clone(),
+        relay_connected: inner.relay_connected,
         os: current_os(),
         agent_running: inner.agent_running,
         unattended_enabled: inner.unattended_enabled,

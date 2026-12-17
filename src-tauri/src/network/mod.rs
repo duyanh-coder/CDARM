@@ -165,6 +165,25 @@ pub fn decrypt_packet(key: &[u8; 32], seq: u64, direction: u8, ciphertext: &[u8]
         .map_err(|_| "AEAD decryption failed (invalid key or tampered packet)".to_string())
 }
 
+async fn read_line_exact(stream: &mut TcpStream) -> Result<String, String> {
+    let mut buf = Vec::with_capacity(256);
+    let mut byte = [0u8; 1];
+    loop {
+        let n = stream.read(&mut byte).await.map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Err("EOF before newline".to_string());
+        }
+        if byte[0] == b'\n' {
+            break;
+        }
+        if buf.len() >= 8192 {
+            return Err("Control line too long".to_string());
+        }
+        buf.push(byte[0]);
+    }
+    String::from_utf8(buf).map_err(|e| e.to_string())
+}
+
 async fn write_plain_msg<T: Serialize>(stream: &mut TcpStream, msg: &T) -> Result<(), String> {
     let bytes = serde_json::to_vec(msg).map_err(|e| e.to_string())?;
     let len = (bytes.len() as u32).to_be_bytes();
@@ -293,7 +312,6 @@ pub fn start_host_network(
 
     // Relay Host Registration Loop (Internet / Cross-NAT via cdarm-relay)
     tauri::async_runtime::spawn(async move {
-        use tokio::io::{AsyncBufReadExt, BufReader};
         loop {
             let (relay_addr, device_id, running) = app_state
                 .lock()
@@ -301,6 +319,9 @@ pub fn start_host_network(
                 .unwrap_or_default();
 
             if relay_addr.is_empty() || !running {
+                if let Ok(mut g) = app_state.lock() {
+                    g.relay_connected = false;
+                }
                 tokio::time::sleep(Duration::from_secs(2)).await;
                 continue;
             }
@@ -311,30 +332,38 @@ pub fn start_host_network(
                 format!("{relay_addr}:21117")
             };
 
-            if let Ok(Ok(stream)) =
+            if let Ok(Ok(mut stream)) =
                 tokio::time::timeout(Duration::from_secs(5), TcpStream::connect(&target)).await
             {
                 let reg_msg = serde_json::json!({
                     "action": "register_host",
                     "device_id": device_id
                 });
-                let mut reader = BufReader::new(stream);
                 let line_out = format!("{reg_msg}\n");
-                if reader.get_mut().write_all(line_out.as_bytes()).await.is_ok() {
-                    let mut ack_line = String::new();
-                    if reader.read_line(&mut ack_line).await.is_ok() {
-                        let raw_stream = reader.into_inner();
-                        let fallback_addr: SocketAddr = "0.0.0.0:0".parse().unwrap();
-                        let _ = handle_incoming_peer(
-                            raw_stream,
-                            fallback_addr,
-                            app.clone(),
-                            Arc::clone(&app_state),
-                            Arc::clone(&net_state),
-                        )
-                        .await;
+                if stream.write_all(line_out.as_bytes()).await.is_ok() {
+                    if let Ok(ack_line) = read_line_exact(&mut stream).await {
+                        let ok = serde_json::from_str::<serde_json::Value>(ack_line.trim())
+                            .map(|v| v["ok"].as_bool().unwrap_or(false))
+                            .unwrap_or(false);
+                        if ok {
+                            if let Ok(mut g) = app_state.lock() {
+                                g.relay_connected = true;
+                            }
+                            let fallback_addr: SocketAddr = "0.0.0.0:0".parse().unwrap();
+                            let _ = handle_incoming_peer(
+                                stream,
+                                fallback_addr,
+                                app.clone(),
+                                Arc::clone(&app_state),
+                                Arc::clone(&net_state),
+                            )
+                            .await;
+                        }
                     }
                 }
+            }
+            if let Ok(mut g) = app_state.lock() {
+                g.relay_connected = false;
             }
             tokio::time::sleep(Duration::from_secs(2)).await;
         }
@@ -591,15 +620,13 @@ pub async fn connect_remote_peer(
     secret: String,
     relay_addr: Option<String>,
 ) -> Result<(), String> {
-    use tokio::io::{AsyncBufReadExt, BufReader};
-
     let mut stream = if let Some(relay) = relay_addr.filter(|r| !r.trim().is_empty()) {
         let relay_target = if relay.contains(':') {
             relay
         } else {
             format!("{relay}:21117")
         };
-        let relay_stream = tokio::time::timeout(Duration::from_secs(6), TcpStream::connect(&relay_target))
+        let mut relay_stream = tokio::time::timeout(Duration::from_secs(6), TcpStream::connect(&relay_target))
             .await
             .map_err(|_| format!("Relay timeout ({relay_target})"))?
             .map_err(|e| format!("Failed to connect to Relay {relay_target}: {e}"))?;
@@ -608,19 +635,16 @@ pub async fn connect_remote_peer(
             "action": "connect_to_host",
             "target_id": target_addr.replace(' ', "")
         });
-        let mut reader = BufReader::new(relay_stream);
-        reader
-            .get_mut()
+        relay_stream
             .write_all(format!("{req}\n").as_bytes())
             .await
             .map_err(|e| e.to_string())?;
-        let mut ack = String::new();
-        reader.read_line(&mut ack).await.map_err(|e| e.to_string())?;
+        let ack = read_line_exact(&mut relay_stream).await?;
         let ack_val: serde_json::Value = serde_json::from_str(ack.trim()).map_err(|e| e.to_string())?;
         if !ack_val["ok"].as_bool().unwrap_or(false) {
             return Err(ack_val["message"].as_str().unwrap_or("Relay rejected").to_string());
         }
-        reader.into_inner()
+        relay_stream
     } else {
         let addr = if target_addr.contains(':') {
             target_addr

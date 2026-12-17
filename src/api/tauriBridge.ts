@@ -23,6 +23,7 @@ interface HostInfoDto {
   pin: string;
   local_ip?: string;
   relay_addr?: string;
+  relay_connected?: boolean;
   os: string;
   agent_running: boolean;
   unattended_enabled: boolean;
@@ -50,6 +51,7 @@ function mapDtoToHostState(dto: HostInfoDto): HostState {
     pin: dto.pin,
     localIp: dto.local_ip,
     relayAddr: dto.relay_addr,
+    relayConnected: dto.relay_connected,
     agentRunning: dto.agent_running,
     unattendedEnabled: dto.unattended_enabled,
     unattendedPasswordSet: dto.unattended_password_set,

@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{oneshot, Mutex};
 
@@ -17,6 +17,26 @@ enum ControlMsg {
 }
 
 type WaitingMap = Arc<Mutex<HashMap<String, oneshot::Sender<TcpStream>>>>;
+
+/// Đọc đúng 1 dòng kết thúc bằng `\n` mà KHÔNG đọc lố byte của luồng nhị phân phía sau.
+async fn read_line_exact(stream: &mut TcpStream) -> Result<String, String> {
+    let mut buf = Vec::with_capacity(256);
+    let mut byte = [0u8; 1];
+    loop {
+        let n = stream.read(&mut byte).await.map_err(|e| e.to_string())?;
+        if n == 0 {
+            return Err("EOF before newline".to_string());
+        }
+        if byte[0] == b'\n' {
+            break;
+        }
+        if buf.len() >= 8192 {
+            return Err("Control line too long".to_string());
+        }
+        buf.push(byte[0]);
+    }
+    String::from_utf8(buf).map_err(|e| e.to_string())
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -37,16 +57,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-async fn handle_conn(stream: TcpStream, waiting: WaitingMap) -> Result<(), String> {
-    let mut reader = BufReader::new(stream);
-    let mut line = String::new();
-    reader
-        .read_line(&mut line)
-        .await
-        .map_err(|e| e.to_string())?;
-
+async fn handle_conn(mut stream: TcpStream, waiting: WaitingMap) -> Result<(), String> {
+    let line = read_line_exact(&mut stream).await?;
     let msg: ControlMsg = serde_json::from_str(line.trim()).map_err(|e| e.to_string())?;
-    let mut raw_stream = reader.into_inner();
 
     match msg {
         ControlMsg::RegisterHost { device_id } => {
@@ -60,10 +73,13 @@ async fn handle_conn(stream: TcpStream, waiting: WaitingMap) -> Result<(), Strin
                 message: format!("Host {device_id} registered"),
             })
             .unwrap();
-            let _ = raw_stream.write_all(format!("{ack}\n").as_bytes()).await;
+            stream
+                .write_all(format!("{ack}\n").as_bytes())
+                .await
+                .map_err(|e| e.to_string())?;
 
             if let Ok(mut client_stream) = rx.await {
-                let _ = tokio::io::copy_bidirectional(&mut raw_stream, &mut client_stream).await;
+                let _ = tokio::io::copy_bidirectional(&mut stream, &mut client_stream).await;
             }
         }
         ControlMsg::ConnectToHost { target_id } => {
@@ -74,10 +90,10 @@ async fn handle_conn(stream: TcpStream, waiting: WaitingMap) -> Result<(), Strin
             let Some(tx) = host_tx else {
                 let err = serde_json::to_string(&ControlMsg::Status {
                     ok: false,
-                    message: "Target host not registered".to_string(),
+                    message: "Target host not registered or offline".to_string(),
                 })
                 .unwrap();
-                let _ = raw_stream.write_all(format!("{err}\n").as_bytes()).await;
+                let _ = stream.write_all(format!("{err}\n").as_bytes()).await;
                 return Ok(());
             };
             let ack = serde_json::to_string(&ControlMsg::Status {
@@ -85,8 +101,11 @@ async fn handle_conn(stream: TcpStream, waiting: WaitingMap) -> Result<(), Strin
                 message: "Paired with host".to_string(),
             })
             .unwrap();
-            let _ = raw_stream.write_all(format!("{ack}\n").as_bytes()).await;
-            let _ = tx.send(raw_stream);
+            stream
+                .write_all(format!("{ack}\n").as_bytes())
+                .await
+                .map_err(|e| e.to_string())?;
+            let _ = tx.send(stream);
         }
         ControlMsg::Status { .. } => {}
     }

@@ -215,8 +215,17 @@ function renderClientView(): void {
         <div class="this-desk-id" data-testid="host-id-value">${state.host.id}</div>
         ${
           state.host.localIp
-            ? `<p class="muted" style="margin: -6px 0 10px 0;">
+            ? `<p class="muted" style="margin: -6px 0 6px 0;">
                  ${t(state.lang, "lanIpLabel")} <strong style="font-family: var(--font-mono); color: var(--text-main);" data-testid="host-lan-ip">${state.host.localIp}</strong>
+               </p>`
+            : ""
+        }
+        ${
+          state.host.relayAddr
+            ? `<p class="muted" style="margin: 0 0 10px 0;">
+                 Relay: <strong style="color: ${state.host.relayConnected ? "var(--success)" : "var(--warning)"};">
+                   ${state.host.relayConnected ? "Connected" : "Connecting / Offline"} (${state.host.relayAddr})
+                 </strong>
                </p>`
             : ""
         }
@@ -771,6 +780,14 @@ document.getElementById("btn-save-settings")?.addEventListener("click", async ()
     const val = relayEl.value.trim();
     localStorage.setItem("cdarm_relay_addr", val);
     state.host = await updateRelayAddr(val, state.host).catch(() => ({ ...state.host, relayAddr: val }));
+    setTimeout(() => {
+      fetchHostInfo(state.host)
+        .then((h) => {
+          state.host = h;
+          render();
+        })
+        .catch(() => {});
+    }, 1800);
   }
   settingsModal.classList.add("hidden");
   setFeedback(t(state.lang, "msgConfigSaved"), true);
