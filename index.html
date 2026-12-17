@@ -73,7 +73,13 @@
             Connect
           </button>
         </div>
-        <div id="connect-feedback" class="connect-feedback" role="status" aria-live="polite"></div>
+        <div style="display: flex; align-items: center; gap: 14px; margin-top: 6px; flex-wrap: wrap;">
+          <label style="display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-muted); cursor: pointer;">
+            <input type="checkbox" id="chk-remember-conn" checked />
+            Save Address & PIN/Password
+          </label>
+          <div id="connect-feedback" class="connect-feedback" style="margin-top: 0;" role="status" aria-live="polite"></div>
+        </div>
       </section>
 
       <!-- Main Content Area -->

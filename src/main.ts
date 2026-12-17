@@ -110,6 +110,7 @@ const sessionTabsContainer = document.getElementById("session-tabs-container") a
 const inputRemoteId = document.getElementById("input-remote-id") as HTMLInputElement;
 const inputRemotePin = document.getElementById("input-remote-pin") as HTMLInputElement;
 const btnConnect = document.getElementById("btn-connect") as HTMLButtonElement;
+const chkRememberConn = document.getElementById("chk-remember-conn") as HTMLInputElement | null;
 const connectFeedback = document.getElementById("connect-feedback") as HTMLElement;
 const settingsModal = document.getElementById("settings-modal") as HTMLElement;
 
@@ -441,6 +442,18 @@ function isIpOrHostAddr(val: string): boolean {
   return /^\d{1,3}(\.\d{1,3}){3}(:\d+)?$/.test(val) || val.includes(":");
 }
 
+function saveLastConnectionCredentials(): void {
+  if (chkRememberConn?.checked) {
+    localStorage.setItem("cdarm_last_address", inputRemoteId.value.trim());
+    localStorage.setItem("cdarm_last_pin", inputRemotePin.value.trim());
+    localStorage.setItem("cdarm_remember_conn", "1");
+  } else {
+    localStorage.removeItem("cdarm_last_address");
+    localStorage.removeItem("cdarm_last_pin");
+    localStorage.setItem("cdarm_remember_conn", "0");
+  }
+}
+
 async function handleConnect(): Promise<void> {
   const rawId = inputRemoteId.value.trim();
   const normalizedId = rawId.replace(/\s+/g, "");
@@ -489,6 +502,7 @@ async function handleConnect(): Promise<void> {
     );
     try {
       await connectRemotePeer(normalizedId, inputRemotePin.value.trim(), !isIp);
+      saveLastConnectionCredentials();
       setFeedback("");
       openSession(rawId, isIp ? `LAN Peer (${rawId})` : `Remote PC (${rawId})`, "windows", true);
     } catch (err) {
@@ -500,6 +514,7 @@ async function handleConnect(): Promise<void> {
     return;
   }
 
+  saveLastConnectionCredentials();
   setFeedback("");
   openSession(
     matchedPeer ? matchedPeer.id : rawId,
@@ -727,6 +742,14 @@ onClipboardUpdate((text) => {
 onFileReceived((info) => {
   setFeedback(`Đã nhận file: ${info.file_name} -> ${info.saved_path}`, true);
 }).catch(() => {});
+if (localStorage.getItem("cdarm_remember_conn") !== "0") {
+  const lastAddr = localStorage.getItem("cdarm_last_address");
+  const lastPin = localStorage.getItem("cdarm_last_pin");
+  if (lastAddr) inputRemoteId.value = lastAddr;
+  if (lastPin) inputRemotePin.value = lastPin;
+} else if (chkRememberConn) {
+  chkRememberConn.checked = false;
+}
 fetchHostInfo(state.host)
   .then(async (host) => {
     state.host = host;

@@ -29,6 +29,8 @@ export function renderSessionView(
   let isFullscreen = false;
   let fabOpen = false;
   let mouseMode: TouchMouseMode = "touchpad";
+  let showCursor = true;
+  let zoomLevel = 1.0;
 
   container.innerHTML = `
     <div class="session-wrapper" id="session-wrapper">
@@ -45,6 +47,12 @@ export function renderSessionView(
           <button type="button" class="toolbar-btn" id="btn-fullscreen" data-testid="btn-fullscreen">
             ⛶ Fullscreen
           </button>
+          <button type="button" class="toolbar-btn" id="btn-toggle-cursor" data-testid="btn-toggle-cursor">
+            🖱 Cursor: ON
+          </button>
+          <button type="button" class="toolbar-btn" id="btn-zoom-out" title="Zoom Out">-</button>
+          <button type="button" class="toolbar-btn" id="btn-zoom-reset" title="Reset Zoom">100%</button>
+          <button type="button" class="toolbar-btn" id="btn-zoom-in" title="Zoom In">+</button>
           <button type="button" class="toolbar-btn" id="btn-toggle-keys" data-testid="btn-toggle-keys">
             ⌨ Keys
           </button>
@@ -123,24 +131,27 @@ export function renderSessionView(
       </div>
 
       <div class="remote-canvas-area" id="remote-canvas-area" tabindex="0">
-        <img
-          id="remote-stream-img"
-          alt="Remote Desktop Stream"
-          class="hidden"
-          draggable="false"
-          style="width: 100%; height: 100%; object-fit: contain; border-radius: 6px; user-select: none;"
-        />
-        <div id="simulated-screen-box" class="simulated-screen">
+        <div class="canvas-viewport" id="canvas-viewport">
+          <img
+            id="remote-stream-img"
+            alt="Remote Desktop Stream"
+            class="hidden"
+            draggable="false"
+            style="width: 100%; height: 100%; object-fit: contain; border-radius: 6px; user-select: none;"
+          />
+          <div id="remote-cursor-dot" class="remote-cursor-dot hidden" aria-hidden="true"></div>
+          <div id="simulated-screen-box" class="simulated-screen">
           <div style="display: flex; justify-content: space-between; align-items: center;">
             <span style="font-size: 12px; color: #94a3b8;">
               CDARM - Remote Session [${session.targetId}] (Waiting for video stream / Test Pad)
             </span>
             <span id="session-file-status" style="font-size: 12px; color: #34d399;"></span>
           </div>
-          <textarea
-            id="remote-test-editor"
-            placeholder="Đang chờ khung hình từ máy đích... (hoặc dùng để test phím/clipboard)"
-          ></textarea>
+            <textarea
+              id="remote-test-editor"
+              placeholder="Đang chờ khung hình từ máy đích... (hoặc dùng để test phím/clipboard)"
+            ></textarea>
+          </div>
         </div>
       </div>
 
@@ -152,6 +163,15 @@ export function renderSessionView(
             <span>⛶ Fullscreen</span>
             <span id="fab-fs-state">OFF</span>
           </button>
+          <button type="button" class="fab-item-btn" id="fab-cursor">
+            <span>🖱 Show Cursor</span>
+            <span id="fab-cursor-state">ON</span>
+          </button>
+          <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px;">
+            <button type="button" class="toolbar-btn" id="fab-zoom-out">Zoom -</button>
+            <button type="button" class="toolbar-btn" id="fab-zoom-reset">100%</button>
+            <button type="button" class="toolbar-btn" id="fab-zoom-in">Zoom +</button>
+          </div>
           <button type="button" class="fab-item-btn" id="fab-keyboard">
             <span>⌨ Android Keyboard</span>
             <span>Open</span>
@@ -208,8 +228,37 @@ export function renderSessionView(
   const wrapper = container.querySelector("#session-wrapper") as HTMLElement;
   const keysBar = container.querySelector("#session-keys-bar") as HTMLElement;
   const fabMenu = container.querySelector("#floating-fab-menu") as HTMLElement;
+  const viewportEl = container.querySelector("#canvas-viewport") as HTMLElement | null;
+  const cursorDotEl = container.querySelector("#remote-cursor-dot") as HTMLElement | null;
   const virtualKbdInput = container.querySelector("#virtual-kbd-input") as HTMLInputElement | null;
   const sourceOs = detectClientOs();
+
+  const applyZoom = (next: number) => {
+    zoomLevel = Math.min(3.0, Math.max(1.0, Math.round(next * 100) / 100));
+    if (viewportEl) {
+      viewportEl.style.transform = `scale(${zoomLevel})`;
+    }
+    const label = `${Math.round(zoomLevel * 100)}%`;
+    const btnReset = container.querySelector("#btn-zoom-reset");
+    const fabReset = container.querySelector("#fab-zoom-reset");
+    if (btnReset) btnReset.textContent = label;
+    if (fabReset) fabReset.textContent = label;
+  };
+
+  const toggleCursor = () => {
+    showCursor = !showCursor;
+    const btn = container.querySelector("#btn-toggle-cursor");
+    const fabState = container.querySelector("#fab-cursor-state");
+    if (btn) btn.textContent = showCursor ? "🖱 Cursor: ON" : "🖱 Cursor: OFF";
+    if (fabState) fabState.textContent = showCursor ? "ON" : "OFF";
+    if (cursorDotEl) {
+      cursorDotEl.classList.toggle("hidden", !showCursor);
+    }
+    const imgEl = container.querySelector("#remote-stream-img") as HTMLElement | null;
+    if (imgEl) {
+      imgEl.style.cursor = showCursor ? "default" : "none";
+    }
+  };
 
   const sendKeyPress = (
     key: string,
@@ -257,6 +306,14 @@ export function renderSessionView(
   container.querySelector("#fab-disconnect")?.addEventListener("click", () => cb.onDisconnect(session.targetId));
   container.querySelector("#btn-fullscreen")?.addEventListener("click", toggleFullscreen);
   container.querySelector("#fab-fullscreen")?.addEventListener("click", toggleFullscreen);
+  container.querySelector("#btn-toggle-cursor")?.addEventListener("click", toggleCursor);
+  container.querySelector("#fab-cursor")?.addEventListener("click", toggleCursor);
+  container.querySelector("#btn-zoom-in")?.addEventListener("click", () => applyZoom(zoomLevel + 0.25));
+  container.querySelector("#btn-zoom-out")?.addEventListener("click", () => applyZoom(zoomLevel - 0.25));
+  container.querySelector("#btn-zoom-reset")?.addEventListener("click", () => applyZoom(1.0));
+  container.querySelector("#fab-zoom-in")?.addEventListener("click", () => applyZoom(zoomLevel + 0.25));
+  container.querySelector("#fab-zoom-out")?.addEventListener("click", () => applyZoom(zoomLevel - 0.25));
+  container.querySelector("#fab-zoom-reset")?.addEventListener("click", () => applyZoom(1.0));
   container.querySelector("#fab-keyboard")?.addEventListener("click", openAndroidKeyboard);
 
   container.querySelector("#btn-toggle-keys")?.addEventListener("click", () => {
@@ -380,6 +437,17 @@ export function renderSessionView(
       return { x, y };
     };
 
+    const updateCursorDot = (normX: number, normY: number) => {
+      if (!cursorDotEl) return;
+      if (!showCursor) {
+        cursorDotEl.classList.add("hidden");
+        return;
+      }
+      cursorDotEl.classList.remove("hidden");
+      cursorDotEl.style.left = `${normX * 100}%`;
+      cursorDotEl.style.top = `${normY * 100}%`;
+    };
+
     streamImg.addEventListener("mousemove", (e) => {
       if (!session.interactiveInput) return;
       const now = performance.now();
@@ -387,6 +455,7 @@ export function renderSessionView(
       lastMoveSent = now;
       const pos = computeNorm(e.clientX, e.clientY);
       if (pos) {
+        updateCursorDot(pos.x, pos.y);
         cb.onRemoteInput(session.targetId, {
           kind: "mouse_move",
           norm_x: pos.x,
@@ -446,6 +515,7 @@ export function renderSessionView(
         if (pos && mouseMode !== "touchpad") {
           cursorX = pos.x;
           cursorY = pos.y;
+          updateCursorDot(pos.x, pos.y);
           cb.onRemoteInput(session.targetId, {
             kind: "mouse_move",
             norm_x: pos.x,
@@ -484,6 +554,7 @@ export function renderSessionView(
             cursorY = Math.min(1, Math.max(0, cursorY + ((t.clientY - prevTouchY) / rect.height) * 1.4));
             prevTouchX = t.clientX;
             prevTouchY = t.clientY;
+            updateCursorDot(cursorX, cursorY);
             cb.onRemoteInput(session.targetId, {
               kind: "mouse_move",
               norm_x: cursorX,
@@ -494,6 +565,7 @@ export function renderSessionView(
         } else {
           const pos = computeNorm(t.clientX, t.clientY);
           if (pos) {
+            updateCursorDot(pos.x, pos.y);
             cb.onRemoteInput(session.targetId, {
               kind: "mouse_move",
               norm_x: pos.x,
