@@ -1,4 +1,12 @@
-import { ActiveSession, HostState, IncomingRequest, PeerDevice, QualityPreset } from "./types";
+import {
+  ActiveSession,
+  HostState,
+  IncomingRequest,
+  OsType,
+  PeerDevice,
+  QualityPreset,
+  SavedAccount,
+} from "./types";
 import {
   connectRemotePeer,
   disconnectRemotePeer,
@@ -18,6 +26,7 @@ import {
   startCaptureStream,
   stopCaptureStream,
   updateAgentRunning,
+  updateAutoAccept,
   updateCaptureStream,
   updateHostPermissions,
   updateRelayAddr,
@@ -45,6 +54,7 @@ const state = {
     agentRunning: true,
     unattendedEnabled: false,
     unattendedPasswordSet: false,
+    autoAccept: false,
     autoStart: true,
     permissions: {
       mouseKeyboard: true,
@@ -82,6 +92,14 @@ const state = {
           lastSeen: "Yesterday",
         },
       ]) as PeerDevice[],
+  savedAccounts: (() => {
+    try {
+      const raw = localStorage.getItem("cdarm_saved_accounts");
+      return raw ? (JSON.parse(raw) as SavedAccount[]) : [];
+    } catch {
+      return [];
+    }
+  })(),
   displayCount: 1,
   smartKeymap: true,
   sessions: [] as ActiveSession[],
@@ -167,8 +185,66 @@ function renderClientView(): void {
         </div>
       </aside>
 
-      <!-- Recent & LAN Devices -->
+      <!-- Recent, Saved Accounts & LAN Devices -->
       <section class="card">
+        <div class="card-title">
+          <span>Saved Accounts (Kết nối nhanh 1 chạm)</span>
+          <button type="button" class="btn-secondary" id="btn-toggle-save-form" style="padding: 4px 8px; font-size: 11.5px;">
+            + Save Account
+          </button>
+        </div>
+
+        <div id="saved-account-form" class="saved-account-form hidden">
+          <input type="text" id="acc-alias" placeholder="Tên máy (VD: PC Văn Phòng)" />
+          <input type="text" id="acc-address" placeholder="LAN IP hoặc Mã 9 số" />
+          <input type="password" id="acc-secret" placeholder="PIN / Mật khẩu cố định" />
+          <select id="acc-os">
+            <option value="windows">Windows</option>
+            <option value="macos">macOS</option>
+          </select>
+          <button type="button" class="btn-primary" id="btn-save-account" style="padding: 6px 12px; font-size: 12px;">
+            Save
+          </button>
+        </div>
+
+        <div class="peer-grid" style="margin-bottom: 16px;">
+          ${
+            state.savedAccounts.length > 0
+              ? state.savedAccounts
+                  .map(
+                    (acc) => `
+                  <article class="peer-card">
+                    <div class="peer-header">
+                      <span class="peer-name" title="${acc.alias}">${acc.alias}</span>
+                      <span class="os-tag">${acc.os === "macos" ? "macOS" : "Windows"}</span>
+                    </div>
+                    <div class="peer-id">${acc.address}</div>
+                    <div class="peer-actions">
+                      <button
+                        type="button"
+                        class="btn-primary"
+                        style="padding: 5px 10px; font-size: 12px;"
+                        data-connect-saved="${acc.id}"
+                      >
+                        1-Click Connect
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-secondary"
+                        style="padding: 5px 8px; font-size: 12px;"
+                        data-delete-saved="${acc.id}"
+                      >
+                        Delete
+                      </button>
+                    </div>
+                  </article>
+                `
+                  )
+                  .join("")
+              : `<p class="muted">Chưa có thiết bị cố định nào. Bấm <strong>+ Save Account</strong> để lưu máy hay dùng.</p>`
+          }
+        </div>
+
         <div class="card-title">
           <span>Recent Sessions & Discovered Devices</span>
           <div style="display: flex; align-items: center; gap: 8px;">
@@ -231,6 +307,51 @@ function renderClientView(): void {
     } catch {
       setFeedback(`Your ID: ${state.host.id}`, true);
     }
+  });
+
+  mainContent.querySelector("#btn-toggle-save-form")?.addEventListener("click", () => {
+    mainContent.querySelector("#saved-account-form")?.classList.toggle("hidden");
+  });
+
+  mainContent.querySelector("#btn-save-account")?.addEventListener("click", () => {
+    const alias = (mainContent.querySelector("#acc-alias") as HTMLInputElement)?.value.trim();
+    const address = (mainContent.querySelector("#acc-address") as HTMLInputElement)?.value.trim();
+    const savedSecret = (mainContent.querySelector("#acc-secret") as HTMLInputElement)?.value.trim();
+    const os = ((mainContent.querySelector("#acc-os") as HTMLSelectElement)?.value || "windows") as OsType;
+    if (!alias || !address) {
+      setFeedback("Vui lòng nhập Tên máy và Địa chỉ (IP hoặc Mã 9 số).");
+      return;
+    }
+    const nextAcc: SavedAccount = {
+      id: `acc-${Date.now()}`,
+      alias,
+      address,
+      savedSecret,
+      os,
+    };
+    state.savedAccounts = [nextAcc, ...state.savedAccounts];
+    localStorage.setItem("cdarm_saved_accounts", JSON.stringify(state.savedAccounts));
+    setFeedback(`Đã lưu thiết bị "${alias}".`, true);
+    render();
+  });
+
+  mainContent.querySelectorAll<HTMLButtonElement>("[data-connect-saved]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const acc = state.savedAccounts.find((a) => a.id === btn.dataset.connectSaved);
+      if (acc) {
+        inputRemoteId.value = acc.address;
+        inputRemotePin.value = acc.savedSecret;
+        handleConnect();
+      }
+    });
+  });
+
+  mainContent.querySelectorAll<HTMLButtonElement>("[data-delete-saved]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.savedAccounts = state.savedAccounts.filter((a) => a.id !== btn.dataset.deleteSaved);
+      localStorage.setItem("cdarm_saved_accounts", JSON.stringify(state.savedAccounts));
+      render();
+    });
   });
 
   mainContent.querySelector("#btn-open-host-tab")?.addEventListener("click", () => {
@@ -415,6 +536,10 @@ function render(): void {
         },
         onToggleUnattended: async (enabled) => {
           state.host = await updateUnattendedAccess(enabled, undefined, state.host);
+          render();
+        },
+        onToggleAutoAccept: async (enabled) => {
+          state.host = await updateAutoAccept(enabled, state.host);
           render();
         },
         onSaveUnattendedPass: async (password) => {

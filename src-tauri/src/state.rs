@@ -19,6 +19,7 @@ pub struct HostInfoDto {
     pub agent_running: bool,
     pub unattended_enabled: bool,
     pub unattended_password_set: bool,
+    pub auto_accept: bool,
     pub auto_start: bool,
     pub permissions: HostPermissions,
 }
@@ -30,6 +31,7 @@ pub struct AppStateInner {
     pub agent_running: bool,
     pub unattended_enabled: bool,
     pub unattended_password_hash: Option<u64>,
+    pub auto_accept: bool,
     pub auto_start: bool,
     pub permissions: HostPermissions,
 }
@@ -45,6 +47,7 @@ impl AppState {
             agent_running: true,
             unattended_enabled: false,
             unattended_password_hash: None,
+            auto_accept: false,
             auto_start: true,
             permissions: HostPermissions {
                 mouse_keyboard: true,

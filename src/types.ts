@@ -19,6 +19,7 @@ export interface HostState {
   agentRunning: boolean;
   unattendedEnabled: boolean;
   unattendedPasswordSet: boolean;
+  autoAccept: boolean;
   autoStart: boolean;
   permissions: {
     mouseKeyboard: boolean;
@@ -33,6 +34,14 @@ export interface IncomingRequest {
   callerName: string;
   callerOs: OsType;
   requestedAt: string;
+}
+
+export interface SavedAccount {
+  id: string;
+  alias: string;
+  address: string;
+  savedSecret: string;
+  os: OsType;
 }
 
 export interface ActiveSession {

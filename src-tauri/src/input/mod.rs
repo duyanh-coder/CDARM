@@ -33,6 +33,9 @@ pub enum RemoteInputEvent {
         smart_keymap: bool,
         source_os: String,
     },
+    TextInput {
+        text: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -205,6 +208,11 @@ pub fn inject_remote_input(event: RemoteInputEvent) -> Result<(), String> {
                     .scroll(delta_x, Axis::Horizontal)
                     .map_err(|e| format!("scroll X failed: {e}"))?;
             }
+        }
+        RemoteInputEvent::TextInput { text } => {
+            enigo
+                .text(&text)
+                .map_err(|e| format!("text input failed: {e}"))?;
         }
         RemoteInputEvent::KeyAction {
             key,

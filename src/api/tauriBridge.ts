@@ -27,6 +27,7 @@ interface HostInfoDto {
   agent_running: boolean;
   unattended_enabled: boolean;
   unattended_password_set: boolean;
+  auto_accept: boolean;
   auto_start: boolean;
   permissions: {
     mouse_keyboard: boolean;
@@ -52,6 +53,7 @@ function mapDtoToHostState(dto: HostInfoDto): HostState {
     agentRunning: dto.agent_running,
     unattendedEnabled: dto.unattended_enabled,
     unattendedPasswordSet: dto.unattended_password_set,
+    autoAccept: dto.auto_accept,
     autoStart: dto.auto_start,
     permissions: {
       mouseKeyboard: dto.permissions.mouse_keyboard,
@@ -99,6 +101,14 @@ export async function updateUnattendedAccess(
     enabled,
     password: password ?? null,
   });
+  return mapDtoToHostState(dto);
+}
+
+export async function updateAutoAccept(enabled: boolean, current: HostState): Promise<HostState> {
+  if (!isTauriRuntime()) {
+    return { ...current, autoAccept: enabled };
+  }
+  const dto = await invoke<HostInfoDto>("set_auto_accept", { enabled });
   return mapDtoToHostState(dto);
 }
 
@@ -158,6 +168,10 @@ export type RemoteInputPayload =
       meta: boolean;
       smart_keymap: boolean;
       source_os: "windows" | "macos";
+    }
+  | {
+      kind: "text_input";
+      text: string;
     };
 
 export async function sendRemoteInput(event: RemoteInputPayload): Promise<void> {

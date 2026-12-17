@@ -25,6 +25,7 @@ fn to_dto(inner: &state::AppStateInner) -> HostInfoDto {
         agent_running: inner.agent_running,
         unattended_enabled: inner.unattended_enabled,
         unattended_password_set: inner.unattended_password_hash.is_some(),
+        auto_accept: inner.auto_accept,
         auto_start: inner.auto_start,
         permissions: inner.permissions.clone(),
     }
@@ -63,6 +64,13 @@ fn set_unattended_access(
             guard.unattended_password_hash = Some(hash_secret(pw.trim()));
         }
     }
+    Ok(to_dto(&guard))
+}
+
+#[tauri::command]
+fn set_auto_accept(enabled: bool, state: State<'_, AppState>) -> Result<HostInfoDto, String> {
+    let mut guard = state.0.lock().map_err(|_| "State lock poisoned".to_string())?;
+    guard.auto_accept = enabled;
     Ok(to_dto(&guard))
 }
 
@@ -309,6 +317,7 @@ pub fn run() {
             refresh_pin,
             set_agent_running,
             set_unattended_access,
+            set_auto_accept,
             set_host_permissions,
             verify_incoming_auth,
             list_displays,

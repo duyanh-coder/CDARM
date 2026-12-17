@@ -4,6 +4,7 @@ export interface HostViewCallbacks {
   onToggleAgent: () => void;
   onRefreshPin: () => void;
   onToggleUnattended: (enabled: boolean) => void;
+  onToggleAutoAccept: (enabled: boolean) => void;
   onSaveUnattendedPass: (password: string) => void;
   onToggleAutoStart: (enabled: boolean) => void;
   onSimulateIncoming: () => void;
@@ -85,6 +86,19 @@ export function renderHostAgentView(
           >
             Save Pass
           </button>
+        </div>
+
+        <div class="setting-row" style="margin-bottom: 10px;">
+          <div>
+            <strong>Auto-Accept Connections</strong>
+            <p class="muted">Tự động chấp nhận kết nối khi đúng PIN (không cần bấm Accept)</p>
+          </div>
+          <input
+            type="checkbox"
+            id="toggle-auto-accept"
+            data-testid="toggle-auto-accept"
+            ${host.autoAccept ? "checked" : ""}
+          />
         </div>
 
         <div class="setting-row">
@@ -173,6 +187,10 @@ export function renderHostAgentView(
     if (input && input.value.trim()) {
       cb.onSaveUnattendedPass(input.value.trim());
     }
+  });
+
+  container.querySelector("#toggle-auto-accept")?.addEventListener("change", (e) => {
+    cb.onToggleAutoAccept((e.target as HTMLInputElement).checked);
   });
 
   container.querySelector("#toggle-autostart")?.addEventListener("change", (e) => {

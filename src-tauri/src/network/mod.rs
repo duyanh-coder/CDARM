@@ -366,14 +366,14 @@ async fn handle_incoming_peer(
 
     let resp: AuthResponse = read_plain_msg(&mut stream).await?;
 
-    let (agent_running, pin_ok, unattended_ok) = {
+    let (agent_running, pin_ok, unattended_ok, auto_accept) = {
         let g = app_state.lock().map_err(|_| "State poisoned".to_string())?;
         let pin_match = !resp.secret.is_empty() && resp.secret == g.pin;
         let unattended_match = g.unattended_enabled
             && g.unattended_password_hash
                 .map(|h| hash_secret(resp.secret.trim()) == h)
                 .unwrap_or(false);
-        (g.agent_running, pin_match, unattended_match)
+        (g.agent_running, pin_match, unattended_match, g.auto_accept)
     };
 
     if !agent_running {
@@ -400,8 +400,8 @@ async fn handle_incoming_peer(
         return Ok(());
     }
 
-    // Nếu Unattended khớp -> chấp nhận tự động; ngược lại hỏi người dùng trên Host UI
-    let accepted = if unattended_ok {
+    // Nếu Unattended khớp hoặc bật Auto-Accept -> chấp nhận tự động; ngược lại hỏi người dùng trên Host UI
+    let accepted = if unattended_ok || auto_accept {
         true
     } else {
         let req_id = format!("req-{}", u128::from_le_bytes(nonce));
